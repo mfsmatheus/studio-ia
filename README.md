@@ -277,19 +277,41 @@ O `HEALTHCHECK` da imagem bate em `/` a cada 30s — `docker ps` mostra
 
 ## Erro `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`
 
-Esse erro aparece no formulário (login, cadastro, criar vídeo, checkout) quando a
-Server Action responde **HTML em vez do payload esperado** — ou seja, estourou no
-servidor e o Next devolveu a página de erro. O texto do erro é só o cliente tentando
-ler JSON e encontrando `<!DOCTYPE html>`.
+Aparece no quadro vermelho do formulário (login, cadastro, criar vídeo, checkout).
+É enganoso: **parece um crash do Next, e quase nunca é**.
 
-Em produção são duas causas prováveis. Os **logs do container** separam as duas:
+Repare onde a mensagem é renderizada. Se ela está dentro do `Alert` do formulário,
+no lugar de `state.error`, então a Server Action **rodou até o fim e retornou** esse
+texto. Ou seja: quem recebeu HTML em vez de JSON foi uma chamada feita pelo servidor,
+não o seu navegador.
 
-| Log do container | Causa | Correção |
+### A causa mais provável: a URL do Supabase apontando para o próprio app
+
+Se `NEXT_PUBLIC_SUPABASE_URL` tiver o domínio do app em vez do domínio do Supabase,
+o cliente chama `https://SEU-APP/auth/v1/token`, bate no próprio Next, recebe a
+página HTML e reclama que não é JSON.
+
+```bash
+# no servidor
+grep NEXT_PUBLIC_SUPABASE_URL /docker/SEU-PROJETO/.env
+```
+
+Tem que terminar em **`.supabase.co`**. O valor certo está em
+Supabase → Project Settings → API → **Project URL**. Depois de corrigir, **rebuilde** —
+variável `NEXT_PUBLIC_` é gravada no bundle no build, restart não adianta.
+
+### Como separar as causas em dois minutos
+
+| Teste | Resultado | Conclusão |
 | --- | --- | --- |
-| `Variável de ambiente ausente: NEXT_PUBLIC_SUPABASE_URL` | as variáveis não foram cadastradas no painel antes do build | cadastre no painel e **rebuilde** |
-| algo sobre `x-forwarded-host` não bater com `origin` | o Traefik muda o host e o Next recusa a Server Action por CSRF | já corrigido no `next.config.ts` (veja abaixo), mas exige rebuild |
+| `curl -i -X POST https://SEU-APP/api/webhooks/asaas` | `401` | as variáveis chegaram no container |
+| idem | `503` | as variáveis **não** chegaram — cadastre e rebuilde |
+| `curl -i -X POST https://SEU-APP/login -H "Next-Action: 00000000000000000000000000000000000000ab"` | `X-Nextjs-Action-Not-Found` | Server Actions funcionam; o problema é dentro da action |
+| `docker logs -f CONTAINER` durante a tentativa | nada aparece | a action não lançou exceção — ela **retornou** o erro |
 
-### A correção do Traefik
+Os dois primeiros `curl` são seguros: não expõem nenhum valor.
+
+### Sobre o `allowedOrigins`
 
 `next.config.ts` libera o host público nas Server Actions:
 
@@ -301,6 +323,8 @@ experimental: {
 }
 ```
 
-`siteHost` sai de `NEXT_PUBLIC_SITE_URL`, que o `docker-compose.yml` passa como
-build arg. Como o `next.config.ts` é avaliado no build (modo standalone), **mudar
-o domínio exige rebuild**, não só restart.
+Isso é configuração correta atrás de um reverse proxy e previne um erro de CSRF de
+mesmo sintoma — mas não era a causa no caso acima. `siteHost` sai de
+`NEXT_PUBLIC_SITE_URL`, passado como build arg pelo `docker-compose.yml`. Como o
+`next.config.ts` é avaliado no build (modo standalone), **mudar o domínio exige
+rebuild**.
