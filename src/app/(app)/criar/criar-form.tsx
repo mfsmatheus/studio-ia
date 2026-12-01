@@ -157,7 +157,7 @@ export function CriarForm({
                   <span className={selected ? "text-brand-strong" : "text-muted"}>{cost}</span>
                   <span className="text-muted">·</span>
                   <span className={available > 0 ? "text-emerald-600" : "text-red-600"}>
-                    {available} disponível{available === 1 ? "" : "is"}
+                    {available} {available === 1 ? "disponível" : "disponíveis"}
                   </span>
                   {needsSetup && (
                     <>
