@@ -153,7 +153,13 @@ export function OnboardingForm({
       }
 
       setStage("done");
-      router.refresh();
+
+      /*
+       * Só `push`. O `router.refresh()` que ficava antes daqui era redundante
+       * — a Server Action já chama revalidatePath("/dashboard") — e deixava a
+       * navegação pendurada: o refresh abre um round trip e o push entrava na
+       * fila atrás dele, travando o botão em "Pronto! Redirecionando...".
+       */
       router.push("/dashboard");
     } catch (cause) {
       setStage("idle");
