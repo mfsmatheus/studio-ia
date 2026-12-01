@@ -1,0 +1,1444 @@
+{
+  "name": "Studio IA — 2. Gerar Vídeo (Clone e B-Roll)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 2. Gerar Vídeo\n\nNarração na ElevenLabs → áudio no Supabase Storage → **dois caminhos** → callback no app.\n\n- **Clone**: lipsync do vídeo base com a narração (`fal-ai/sync-lipsync`).\n- **B-Roll**: gera uma cena vertical a partir do tema (`bytedance/seedance-2.5/us/text-to-video`) e cola a narração por cima (`fal-ai/ffmpeg-api/merge-audio-video`).\n\n### Antes de ativar\n1. Preencha o nó **Config**.\n2. Ative e copie a **Production URL** do webhook.\n3. Cole em `N8N_WEBHOOK_GENERATE_VIDEO` no `.env.local`.\n\n### Tempo\nO app espera no máximo 15s, por isso *Responder na hora* devolve 200 antes do trabalho pesado.",
+        "height": 560,
+        "width": 420,
+        "color": 4
+      },
+      "id": "sticky-leia-primeiro",
+      "name": "Leia primeiro",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "gerar-video",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-gerar-video",
+      "name": "Webhook Gerar Video",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "9c3e5a71-24b8-4f06-bd19-7a5c0e83f2d7"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, queued: true, video_id: $json.body.video_id }) }}",
+        "options": {}
+      },
+      "id": "respond-gerar-video",
+      "name": "Responder na hora",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-supabase-url",
+              "name": "supabase_url",
+              "value": "https://SEU-PROJETO.supabase.co",
+              "type": "string"
+            },
+            {
+              "id": "cfg-supabase-key",
+              "name": "supabase_service_role_key",
+              "value": "COLE-AQUI-A-SERVICE-ROLE-KEY-DO-SUPABASE",
+              "type": "string"
+            },
+            {
+              "id": "cfg-eleven-key",
+              "name": "elevenlabs_api_key",
+              "value": "COLE-AQUI-SUA-CHAVE-DA-ELEVENLABS",
+              "type": "string"
+            },
+            {
+              "id": "cfg-fal-key",
+              "name": "fal_api_key",
+              "value": "COLE-AQUI-SUA-CHAVE-DO-FAL-AI",
+              "type": "string"
+            },
+            {
+              "id": "cfg-webhook-secret",
+              "name": "webhook_secret",
+              "value": "COLE-AQUI-O-MESMO-VALOR-DE-N8N_CALLBACK_SECRET",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "config-gerar-video",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.elevenlabs.io/v1/text-to-speech/{{ $('Webhook Gerar Video').first().json.body.voice_id }}?output_format=mp3_44100_128",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xi-api-key",
+              "value": "={{ $('Config').first().json.elevenlabs_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $('Webhook Gerar Video').first().json.body.script, model_id: 'eleven_multilingual_v2', voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true } }) }}"
+      },
+      "id": "elevenlabs-tts",
+      "name": "Gerar narracao (ElevenLabs)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.supabase_url }}/storage/v1/object/avatars/{{ $('Webhook Gerar Video').first().json.body.user_id }}/narracao-{{ $('Webhook Gerar Video').first().json.body.video_id }}.mp3",
+        "options": {},
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').first().json.supabase_service_role_key }}"
+            },
+            {
+              "name": "apikey",
+              "value": "={{ $('Config').first().json.supabase_service_role_key }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "audio/mpeg"
+            },
+            {
+              "name": "x-upsert",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data"
+      },
+      "id": "upload-audio-supabase",
+      "name": "Subir audio no Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.supabase_url }}/storage/v1/object/sign/avatars/{{ $('Webhook Gerar Video').first().json.body.user_id }}/narracao-{{ $('Webhook Gerar Video').first().json.body.video_id }}.mp3",
+        "options": {},
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').first().json.supabase_service_role_key }}"
+            },
+            {
+              "name": "apikey",
+              "value": "={{ $('Config').first().json.supabase_service_role_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ expiresIn: 604800 }) }}"
+      },
+      "id": "sign-audio-url",
+      "name": "Assinar URL do audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1060,
+        300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "prep-audio",
+              "name": "audio_url",
+              "value": "={{ $('Config').first().json.supabase_url }}/storage/v1{{ $json.signedURL }}",
+              "type": "string"
+            },
+            {
+              "id": "prep-tipo",
+              "name": "video_type",
+              "value": "={{ $('Webhook Gerar Video').first().json.body.video_type }}",
+              "type": "string"
+            },
+            {
+              "id": "prep-prompt",
+              "name": "cena_prompt",
+              "value": "=Cinematic vertical b-roll footage about: {{ $('Webhook Gerar Video').first().json.body.topic || $('Webhook Gerar Video').first().json.body.title }}. Real-world scenes, natural lighting, smooth camera movement, shallow depth of field, professional color grading. No on-screen text, no captions, nobody speaking to the camera.",
+              "type": "string"
+            },
+            {
+              "id": "prep-duracao",
+              "name": "cena_duracao",
+              "value": "={{ String(Math.min(30, Math.max(5, Math.ceil(($('Webhook Gerar Video').first().json.body.script || '').trim().split(/\\s+/).length / 2.6) + 2))) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "preparar",
+      "name": "Preparar",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-clone",
+                    "leftValue": "={{ $json.video_type }}",
+                    "rightValue": "clone",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "clone"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-broll",
+                    "leftValue": "={{ $json.video_type }}",
+                    "rightValue": "broll",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "broll"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "switch-tipo",
+      "name": "Clone ou B-Roll?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ramo Clone\n\nUm job só: o vídeo base de 15s do onboarding recebe a narração com `fal-ai/sync-lipsync`.\n\n`sync_mode: cut_off` corta o vídeo no tamanho do áudio.",
+        "height": 220,
+        "width": 340,
+        "color": 5
+      },
+      "id": "sticky-ramo-clone",
+      "name": "Ramo Clone",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://queue.fal.run/fal-ai/sync-lipsync",
+        "options": {},
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Key {{ $('Config').first().json.fal_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ video_url: $('Webhook Gerar Video').first().json.body.base_video_url, audio_url: $('Preparar').first().json.audio_url, sync_mode: 'cut_off' }) }}"
+      },
+      "id": "fal-submit-lipsync",
+      "name": "Enviar ao fal.ai",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1740,
+        100
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "id": "aguardar",
+      "name": "Aguardar",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1960,
+        100
+      ],
+      "webhookId": "2d6b9f30-85ac-41e7-8c44-3b0e17d9a5c6"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Enviar ao fal.ai').first().json.status_url }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Key {{ $('Config').first().json.fal_api_key }}"
+            }
+          ]
+        }
+      },
+      "id": "fal-status-lipsync",
+      "name": "Consultar status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2180,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-done",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "COMPLETED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-pronto",
+      "name": "Ficou pronto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2400,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-timeout",
+              "leftValue": "={{ $runIndex }}",
+              "rightValue": 60,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-timeout",
+      "name": "Estourou o tempo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Enviar ao fal.ai').first().json.response_url }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Key {{ $('Config').first().json.fal_api_key }}"
+            }
+          ]
+        }
+      },
+      "id": "fal-result-lipsync",
+      "name": "Buscar video final",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2620,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-url",
+              "leftValue": "={{ $json.video?.url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-tem-video",
+      "name": "Veio video?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2840,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ramo B-Roll\n\n**Dois jobs em sequência**, por isso há dois laços de espera:\n\n1. `bytedance/seedance-2.5/us/text-to-video` gera a cena vertical (9:16, `generate_audio: false` para não vir com som próprio). A duração é calculada no nó *Preparar* a partir do tamanho do roteiro, no máximo 30s.\n2. `fal-ai/ffmpeg-api/merge-audio-video` cola a narração na cena.\n\nSe o roteiro pedir mais de 30s de narração, o áudio fica mais longo que a cena. É o teto do modelo — o app já limita o roteiro em 400 caracteres.",
+        "height": 360,
+        "width": 420,
+        "color": 6
+      },
+      "id": "sticky-ramo-b-roll",
+      "name": "Ramo B-Roll",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        980
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://queue.fal.run/bytedance/seedance-2.5/us/text-to-video",
+        "options": {},
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Key {{ $('Config').first().json.fal_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: $('Preparar').first().json.cena_prompt, duration: $('Preparar').first().json.cena_duracao, aspect_ratio: '9:16', resolution: '720p', generate_audio: false }) }}"
+      },
+      "id": "fal-submit-cena",
+      "name": "Gerar cena (Seedance)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1740,
+        620
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "id": "aguardar-cena",
+      "name": "Aguardar cena",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1960,
+        620
+      ],
+      "webhookId": "5e8a1b47-9c02-4d33-a6f1-8b47c2e90d15"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Gerar cena (Seedance)').first().json.status_url }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Key {{ $('Config').first().json.fal_api_key }}"
+            }
+          ]
+        }
+      },
+      "id": "fal-status-cena",
+      "name": "Consultar status da cena",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2180,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b-done",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "COMPLETED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-cena-pronta",
+      "name": "Cena pronta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2400,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b-timeout",
+              "leftValue": "={{ $runIndex }}",
+              "rightValue": 60,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-timeout-cena",
+      "name": "Estourou o tempo (cena)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2400,
+        840
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Gerar cena (Seedance)').first().json.response_url }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Key {{ $('Config').first().json.fal_api_key }}"
+            }
+          ]
+        }
+      },
+      "id": "fal-result-cena",
+      "name": "Buscar cena",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2620,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b-url",
+              "leftValue": "={{ $json.video?.url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-tem-cena",
+      "name": "Veio cena?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2840,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://queue.fal.run/fal-ai/ffmpeg-api/merge-audio-video",
+        "options": {},
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Key {{ $('Config').first().json.fal_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ video_url: $('Buscar cena').first().json.video.url, audio_url: $('Preparar').first().json.audio_url }) }}"
+      },
+      "id": "fal-submit-merge",
+      "name": "Juntar narracao e cena",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3060,
+        460
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "id": "aguardar-montagem",
+      "name": "Aguardar montagem",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3280,
+        460
+      ],
+      "webhookId": "a1c74e82-3f96-4b05-9d28-6c5017ba3e49"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Juntar narracao e cena').first().json.status_url }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Key {{ $('Config').first().json.fal_api_key }}"
+            }
+          ]
+        }
+      },
+      "id": "fal-status-merge",
+      "name": "Consultar status da montagem",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3500,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "m-done",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "COMPLETED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-merge-pronta",
+      "name": "Montagem pronta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3720,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "m-timeout",
+              "leftValue": "={{ $runIndex }}",
+              "rightValue": 60,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-timeout-merge",
+      "name": "Estourou o tempo (montagem)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3720,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Juntar narracao e cena').first().json.response_url }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Key {{ $('Config').first().json.fal_api_key }}"
+            }
+          ]
+        }
+      },
+      "id": "fal-result-merge",
+      "name": "Buscar video final (b-roll)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3940,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "m-url",
+              "leftValue": "={{ $json.video?.url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-tem-video-broll",
+      "name": "Veio video? (b-roll)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4160,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### A fila do fal.ai não tem status FAILED\n\nQuando o job falha, o status vem **COMPLETED** mesmo assim, com um campo `error` e sem `video.url`.\n\nPor isso cada busca de resultado é seguida de um *Veio vídeo?*. Sem isso, uma falha viraria um callback de sucesso sem URL: a rota `/api/webhooks/video-ready` recusaria com 400 e o vídeo ficaria \"Renderizando...\" para sempre no painel, com o crédito já gasto.",
+        "height": 320,
+        "width": 380,
+        "color": 3
+      },
+      "id": "sticky-armadilha-do-fal.ai",
+      "name": "Armadilha do fal.ai",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4340,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Webhook Gerar Video').first().json.body.callback_url }}",
+        "options": {},
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "={{ $('Config').first().json.webhook_secret }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ video_id: $('Webhook Gerar Video').first().json.body.video_id, status: 'completed', final_video_url: $json.video?.url }) }}"
+      },
+      "id": "callback-ok",
+      "name": "Avisar o app (pronto)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4400,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Webhook Gerar Video').first().json.body.callback_url }}",
+        "options": {},
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "={{ $('Config').first().json.webhook_secret }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ video_id: $('Webhook Gerar Video').first().json.body.video_id, status: 'failed', error_message: ($json.error?.message || $json.error || 'Falha ao gerar o video') }) }}"
+      },
+      "id": "callback-erro",
+      "name": "Avisar o app (erro)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4400,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Gerar Video": {
+      "main": [
+        [
+          {
+            "node": "Responder na hora",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder na hora": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Gerar narracao (ElevenLabs)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar narracao (ElevenLabs)": {
+      "main": [
+        [
+          {
+            "node": "Subir audio no Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subir audio no Supabase": {
+      "main": [
+        [
+          {
+            "node": "Assinar URL do audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar URL do audio": {
+      "main": [
+        [
+          {
+            "node": "Preparar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar": {
+      "main": [
+        [
+          {
+            "node": "Clone ou B-Roll?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clone ou B-Roll?": {
+      "main": [
+        [
+          {
+            "node": "Enviar ao fal.ai",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gerar cena (Seedance)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar ao fal.ai": {
+      "main": [
+        [
+          {
+            "node": "Aguardar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar": {
+      "main": [
+        [
+          {
+            "node": "Consultar status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar status": {
+      "main": [
+        [
+          {
+            "node": "Ficou pronto?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ficou pronto?": {
+      "main": [
+        [
+          {
+            "node": "Buscar video final",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Estourou o tempo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estourou o tempo?": {
+      "main": [
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aguardar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar video final": {
+      "main": [
+        [
+          {
+            "node": "Veio video?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veio video?": {
+      "main": [
+        [
+          {
+            "node": "Avisar o app (pronto)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar cena (Seedance)": {
+      "main": [
+        [
+          {
+            "node": "Aguardar cena",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar cena": {
+      "main": [
+        [
+          {
+            "node": "Consultar status da cena",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar status da cena": {
+      "main": [
+        [
+          {
+            "node": "Cena pronta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cena pronta?": {
+      "main": [
+        [
+          {
+            "node": "Buscar cena",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Estourou o tempo (cena)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estourou o tempo (cena)?": {
+      "main": [
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aguardar cena",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar cena": {
+      "main": [
+        [
+          {
+            "node": "Veio cena?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veio cena?": {
+      "main": [
+        [
+          {
+            "node": "Juntar narracao e cena",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Juntar narracao e cena": {
+      "main": [
+        [
+          {
+            "node": "Aguardar montagem",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar montagem": {
+      "main": [
+        [
+          {
+            "node": "Consultar status da montagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar status da montagem": {
+      "main": [
+        [
+          {
+            "node": "Montagem pronta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montagem pronta?": {
+      "main": [
+        [
+          {
+            "node": "Buscar video final (b-roll)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Estourou o tempo (montagem)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estourou o tempo (montagem)?": {
+      "main": [
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aguardar montagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar video final (b-roll)": {
+      "main": [
+        [
+          {
+            "node": "Veio video? (b-roll)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veio video? (b-roll)": {
+      "main": [
+        [
+          {
+            "node": "Avisar o app (pronto)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false,
+  "versionId": "2",
+  "meta": {
+    "instanceId": "studio-ia-gerar-video"
+  },
+  "tags": []
+}

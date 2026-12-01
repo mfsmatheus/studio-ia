@@ -1,0 +1,50 @@
+# =============================================================================
+#  Studio IA — Gerenciador Docker da Hostinger (Traefik)
+#
+#  COMPOSE_PROJECT_NAME e TRAEFIK_HOST são injetados pelo painel da Hostinger.
+#  O domínio final fica: https://${COMPOSE_PROJECT_NAME}.${TRAEFIK_HOST}
+#
+#  As demais variáveis você cadastra no painel (mesmos nomes do .env.local).
+# =============================================================================
+
+services:
+  web:
+    build:
+      context: .
+      # Estes três precisam existir no BUILD: o Next grava o valor deles dentro
+      # do bundle que vai para o browser. Só no `environment` não funciona —
+      # a tela de login subiria sem as credenciais do Supabase.
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+        NEXT_PUBLIC_SITE_URL: https://${COMPOSE_PROJECT_NAME}.${TRAEFIK_HOST}
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+
+      # Supabase
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+
+      # URL pública — usada para montar o callback_url enviado ao n8n
+      # e a successUrl das cobranças do Asaas.
+      NEXT_PUBLIC_SITE_URL: https://${COMPOSE_PROJECT_NAME}.${TRAEFIK_HOST}
+
+      # n8n
+      N8N_WEBHOOK_ONBOARDING: ${N8N_WEBHOOK_ONBOARDING}
+      N8N_WEBHOOK_GENERATE_VIDEO: ${N8N_WEBHOOK_GENERATE_VIDEO}
+      N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET}
+
+      # Asaas
+      ASAAS_API_KEY: ${ASAAS_API_KEY}
+      ASAAS_ENVIRONMENT: ${ASAAS_ENVIRONMENT:-production}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}.rule=Host(`${COMPOSE_PROJECT_NAME}.${TRAEFIK_HOST}`)"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}.entrypoints=websecure"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=3000"

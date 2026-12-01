@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  /*
+   * Gera um servidor Node autocontido em .next/standalone — a imagem Docker
+   * final não precisa de node_modules nem do código-fonte.
+   */
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

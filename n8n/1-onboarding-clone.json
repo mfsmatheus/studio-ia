@@ -1,0 +1,282 @@
+{
+  "name": "Studio IA — 1. Onboarding do Clone (voz)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Onboarding do Clone\n\nRecebe o upload do /onboarding, clona a voz na ElevenLabs e devolve o `voice_id` para o app.\n\n### Antes de ativar\n1. Abra o nó **Config** e preencha os 3 valores.\n2. Ative o workflow e copie a **Production URL** do nó *Webhook Onboarding*.\n3. Cole essa URL em `N8N_WEBHOOK_ONBOARDING` no `.env.local` do app.\n\n### Importante\nO nó *Responder na hora* devolve 200 imediatamente porque o app espera no máximo 15s — a clonagem da voz continua rodando depois disso.",
+        "height": 420,
+        "width": 420,
+        "color": 4
+      },
+      "id": "sticky-onb-1",
+      "name": "Leia primeiro",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-460, -80]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "onboarding-clone",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-onboarding",
+      "name": "Webhook Onboarding",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 100],
+      "webhookId": "b7f1c4d2-0a61-4e55-9d3c-1f2a8e6b4410"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, queued: true }) }}",
+        "options": {}
+      },
+      "id": "respond-onboarding",
+      "name": "Responder na hora",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [220, 100]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-app-url",
+              "name": "app_base_url",
+              "value": "https://COLE-AQUI-A-URL-DO-SEU-APP",
+              "type": "string"
+            },
+            {
+              "id": "cfg-webhook-secret",
+              "name": "webhook_secret",
+              "value": "COLE-AQUI-O-MESMO-VALOR-DE-N8N_CALLBACK_SECRET",
+              "type": "string"
+            },
+            {
+              "id": "cfg-eleven-key",
+              "name": "elevenlabs_api_key",
+              "value": "COLE-AQUI-SUA-CHAVE-DA-ELEVENLABS",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "config-onboarding",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 100]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Webhook Onboarding').first().json.body.audio_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "download-audio",
+      "name": "Baixar audio do Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 100],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/voices/add",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xi-api-key",
+              "value": "={{ $('Config').first().json.elevenlabs_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "name",
+              "value": "={{ $('Webhook Onboarding').first().json.body.company_name || $('Webhook Onboarding').first().json.body.user_id }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "description",
+              "value": "Voz clonada criada pelo Studio IA"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "elevenlabs-add-voice",
+      "name": "Clonar voz na ElevenLabs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 100],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.app_base_url }}/api/webhooks/clone-ready",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "={{ $('Config').first().json.webhook_secret }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ user_id: $('Webhook Onboarding').first().json.body.user_id, voice_id: $json.voice_id }) }}",
+        "options": {}
+      },
+      "id": "callback-clone-ready",
+      "name": "Avisar o app (voice_id)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 0]
+    },
+    {
+      "parameters": {
+        "content": "### Se algo falhar\n\nAs duas saídas vermelhas caem aqui. O app não tem rota de erro para o onboarding, então este nó só registra a falha na execução — abra **Executions** no n8n para ver o motivo.\n\nPara o usuário, o banner *Configure seu Clone Digital* continua aparecendo no painel, que é o comportamento correto: a voz não ficou pronta.",
+        "height": 280,
+        "width": 340,
+        "color": 3
+      },
+      "id": "sticky-onb-2",
+      "name": "Sobre o caminho de erro",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1080, 240]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err-user",
+              "name": "user_id",
+              "value": "={{ $('Webhook Onboarding').first().json.body.user_id }}",
+              "type": "string"
+            },
+            {
+              "id": "err-msg",
+              "name": "erro",
+              "value": "={{ $json.error?.message || $json.error || 'Falha ao clonar a voz na ElevenLabs' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "registrar-erro-onboarding",
+      "name": "Registrar falha",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1120, 200]
+    }
+  ],
+  "connections": {
+    "Webhook Onboarding": {
+      "main": [
+        [
+          {
+            "node": "Responder na hora",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder na hora": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Baixar audio do Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar audio do Supabase": {
+      "main": [
+        [
+          {
+            "node": "Clonar voz na ElevenLabs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar falha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clonar voz na ElevenLabs": {
+      "main": [
+        [
+          {
+            "node": "Avisar o app (voice_id)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar falha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false,
+  "versionId": "1",
+  "meta": {
+    "instanceId": "studio-ia-onboarding"
+  },
+  "tags": []
+}

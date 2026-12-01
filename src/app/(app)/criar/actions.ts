@@ -1,0 +1,156 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { optionalEnv, siteUrl } from "@/lib/env";
+import { SCRIPT_MAX_LENGTH } from "@/lib/scripts";
+import { createClient } from "@/lib/supabase/server";
+import type { VideoType } from "@/lib/database.types";
+
+export type GenerateResult =
+  | { ok: true; videoId: string }
+  | { ok: false; error: string };
+
+type Input = {
+  videoType: VideoType;
+  topic: string;
+  script: string;
+  structureLabel?: string;
+};
+
+/** Mensagens das exceptions levantadas pela RPC create_video_job. */
+const RPC_ERRORS: Record<string, string> = {
+  SEM_CREDITOS: "Você não tem mais créditos desse formato. Faça upgrade do plano para continuar.",
+  ROTEIRO_VAZIO: "Escreva o roteiro antes de gerar o vídeo.",
+  ROTEIRO_LONGO: `O roteiro passa de ${SCRIPT_MAX_LENGTH} caracteres.`,
+  TIPO_INVALIDO: "Formato de vídeo inválido.",
+  NAO_AUTENTICADO: "Sessão expirada. Entre novamente.",
+};
+
+function translateRpcError(message: string): string {
+  const key = Object.keys(RPC_ERRORS).find((code) => message.includes(code));
+  return key ? RPC_ERRORS[key] : `Não foi possível criar o vídeo: ${message}`;
+}
+
+export async function generateVideoAction(input: Input): Promise<GenerateResult> {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { ok: false, error: "Sessão expirada. Entre novamente." };
+
+  const videoType = input.videoType;
+  const script = input.script.trim();
+  const topic = input.topic.trim();
+
+  if (videoType !== "clone" && videoType !== "broll") {
+    return { ok: false, error: "Escolha um formato de vídeo." };
+  }
+  if (!script) return { ok: false, error: "Escreva o roteiro antes de gerar o vídeo." };
+  if (script.length > SCRIPT_MAX_LENGTH) {
+    return { ok: false, error: `O roteiro passa de ${SCRIPT_MAX_LENGTH} caracteres.` };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("voice_id, base_video_url, credits_clone, credits_broll")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || !profile) {
+    return { ok: false, error: "Não foi possível ler o seu perfil. Tente novamente." };
+  }
+
+  // Pré-checagens que evitam gastar crédito em job que o n8n não consegue rodar.
+  if (videoType === "clone" && !profile.base_video_url) {
+    return {
+      ok: false,
+      error: "Envie o vídeo base em Configurar seu Clone Digital antes de gerar vídeos de clone.",
+    };
+  }
+  if (!profile.voice_id) {
+    return {
+      ok: false,
+      error: "Sua voz ainda não está liberada. Conclua o onboarding e aguarde o treinamento.",
+    };
+  }
+
+  const title =
+    (topic.length > 0 ? topic : input.structureLabel ?? "Vídeo")
+      .slice(0, 80)
+      .trim() || "Vídeo sem título";
+
+  // Desconto do crédito + insert do registro, atômicos no Postgres.
+  const { data: video, error: rpcError } = await supabase.rpc("create_video_job", {
+    p_title: title,
+    p_video_type: videoType,
+    p_category: input.structureLabel ?? null,
+    p_script: script,
+  });
+
+  if (rpcError || !video) {
+    return { ok: false, error: translateRpcError(rpcError?.message ?? "erro desconhecido") };
+  }
+
+  const webhook = optionalEnv("N8N_WEBHOOK_GENERATE_VIDEO");
+
+  if (!webhook) {
+    await supabase.rpc("fail_video_job", {
+      p_video_id: video.id,
+      p_reason: "N8N_WEBHOOK_GENERATE_VIDEO não configurada.",
+    });
+    return {
+      ok: false,
+      error: "N8N_WEBHOOK_GENERATE_VIDEO não está configurada. Seu crédito foi devolvido.",
+    };
+  }
+
+  try {
+    const response = await fetch(webhook, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        video_id: video.id,
+        user_id: user.id,
+        video_type: videoType,
+        title,
+        category: input.structureLabel ?? null,
+        topic: topic || null,
+        script,
+        voice_id: profile.voice_id,
+        base_video_url: profile.base_video_url,
+        // Onde o n8n avisa que o vídeo ficou pronto.
+        callback_url: `${siteUrl()}/api/webhooks/video-ready`,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    if (!response.ok) {
+      await supabase.rpc("fail_video_job", {
+        p_video_id: video.id,
+        p_reason: `n8n respondeu ${response.status}.`,
+      });
+      return {
+        ok: false,
+        error: `O n8n respondeu ${response.status}. Seu crédito foi devolvido — tente de novo.`,
+      };
+    }
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : "erro desconhecido";
+    await supabase.rpc("fail_video_job", {
+      p_video_id: video.id,
+      p_reason: `Falha ao chamar o n8n: ${reason}`,
+    });
+    return {
+      ok: false,
+      error: `Não conseguimos acionar a geração (${reason}). Seu crédito foi devolvido.`,
+    };
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/criar");
+
+  return { ok: true, videoId: video.id };
+}

@@ -1,0 +1,24 @@
+# Reinstalados dentro da imagem
+node_modules
+.next
+out
+
+# Segredos: nunca entram na imagem (o compose passa por build args / environment)
+.env
+.env.*
+!.env.example
+
+# Histórico e ferramentas locais
+.git
+.gitignore
+.claude
+*.log
+.DS_Store
+
+# Não fazem parte do runtime do app
+n8n
+supabase
+README.md
+Dockerfile
+docker-compose.yml
+.dockerignore
