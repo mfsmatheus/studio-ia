@@ -274,3 +274,33 @@ docker run --rm -p 3000:3000 --env-file .env.local studio-ia:local
 
 O `HEALTHCHECK` da imagem bate em `/` a cada 30s — `docker ps` mostra
 `healthy` quando o app está de pé.
+
+## Erro `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`
+
+Esse erro aparece no formulário (login, cadastro, criar vídeo, checkout) quando a
+Server Action responde **HTML em vez do payload esperado** — ou seja, estourou no
+servidor e o Next devolveu a página de erro. O texto do erro é só o cliente tentando
+ler JSON e encontrando `<!DOCTYPE html>`.
+
+Em produção são duas causas prováveis. Os **logs do container** separam as duas:
+
+| Log do container | Causa | Correção |
+| --- | --- | --- |
+| `Variável de ambiente ausente: NEXT_PUBLIC_SUPABASE_URL` | as variáveis não foram cadastradas no painel antes do build | cadastre no painel e **rebuilde** |
+| algo sobre `x-forwarded-host` não bater com `origin` | o Traefik muda o host e o Next recusa a Server Action por CSRF | já corrigido no `next.config.ts` (veja abaixo), mas exige rebuild |
+
+### A correção do Traefik
+
+`next.config.ts` libera o host público nas Server Actions:
+
+```ts
+experimental: {
+  serverActions: {
+    allowedOrigins: siteHost ? [siteHost] : undefined,
+  },
+}
+```
+
+`siteHost` sai de `NEXT_PUBLIC_SITE_URL`, que o `docker-compose.yml` passa como
+build arg. Como o `next.config.ts` é avaliado no build (modo standalone), **mudar
+o domínio exige rebuild**, não só restart.
