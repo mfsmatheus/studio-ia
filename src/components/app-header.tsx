@@ -1,11 +1,9 @@
 import Link from "next/link";
 import {
-  Clapperboard,
   LayoutDashboard,
   LogOut,
   Rocket,
   Sparkles,
-  UserRound,
   Video,
 } from "lucide-react";
 
@@ -22,7 +20,7 @@ export function AppHeader({
   email: string;
   profile: Profile;
 }) {
-  const outOfCredits = profile.credits_clone <= 0 && profile.credits_broll <= 0;
+  const outOfCredits = profile.credits <= 0;
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
@@ -39,18 +37,11 @@ export function AppHeader({
             className="flex items-center gap-1.5 rounded-lg transition hover:opacity-80 sm:gap-2"
           >
             <CreditPill
-              icon={<UserRound className="size-3.5" aria-hidden />}
-              value={profile.credits_clone}
-              label="Clone"
-              plural="vídeos de Clone"
-              singular="vídeo de Clone"
-            />
-            <CreditPill
-              icon={<Clapperboard className="size-3.5" aria-hidden />}
-              value={profile.credits_broll}
-              label="B-Roll"
-              plural="vídeos B-Roll"
-              singular="vídeo B-Roll"
+              icon={<Sparkles className="size-3.5" aria-hidden />}
+              value={profile.credits}
+              label={profile.credits === 1 ? "crédito" : "créditos"}
+              singular="crédito disponível"
+              plural="créditos disponíveis"
             />
           </Link>
 

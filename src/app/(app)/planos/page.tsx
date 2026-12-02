@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, Clapperboard, ReceiptText, UserRound } from "lucide-react";
+import { ArrowLeft, ReceiptText, Sparkles } from "lucide-react";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Alert, Card } from "@/components/ui";
@@ -88,14 +88,9 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
 
           <div className="flex gap-3">
             <SaldoBox
-              icon={<UserRound className="size-4" aria-hidden />}
-              value={profile.credits_clone}
-              label="Clone"
-            />
-            <SaldoBox
-              icon={<Clapperboard className="size-4" aria-hidden />}
-              value={profile.credits_broll}
-              label="B-Roll"
+              icon={<Sparkles className="size-4" aria-hidden />}
+              value={profile.credits}
+              label={profile.credits === 1 ? "crédito" : "créditos"}
             />
           </div>
         </div>
@@ -131,8 +126,7 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
                     </p>
                     <p className="text-xs text-muted">
                       {DATE_FORMAT.format(new Date(purchase.created_at))}
-                      {purchase.credits_clone > 0 && ` · +${purchase.credits_clone} Clone`}
-                      {purchase.credits_broll > 0 && ` · +${purchase.credits_broll} B-Roll`}
+                      {purchase.credits > 0 && ` · +${purchase.credits} créditos`}
                     </p>
                   </div>
 

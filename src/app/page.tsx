@@ -50,8 +50,8 @@ const BENEFITS = [
   },
   {
     icon: Clapperboard,
-    title: "B-Roll dinâmico",
-    body: "Quando você não quer aparecer, o vídeo sai com cortes e imagens narrados pela sua voz.",
+    title: "Cenas reais + sua voz",
+    body: "Quando você não quer aparecer, o vídeo sai com imagens de banco narradas pela sua voz.",
   },
   {
     icon: Smartphone,
@@ -100,7 +100,7 @@ const FAQ = [
   {
     question: "Dá para testar antes de assinar?",
     answer:
-      "Sim. A conta gratuita já vem com 1 vídeo de Clone e 2 vídeos B-Roll, sem cartão de crédito.",
+      "Sim. A conta gratuita vem com 6 créditos — um vídeo com você na tela e dois com cenas reais — sem cartão de crédito.",
   },
   {
     question: "Como eu pago?",
@@ -215,7 +215,7 @@ function Hero() {
         <p className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted">
           <span className="inline-flex items-center gap-1.5">
             <Check className="size-3.5 text-emerald-600" aria-hidden />
-            1 Clone + 2 B-Rolls grátis
+            6 créditos grátis
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Check className="size-3.5 text-emerald-600" aria-hidden />
@@ -395,7 +395,7 @@ function Pricing() {
               </p>
 
               <p className="mt-2 text-xs font-semibold text-brand-strong">
-                {plan.credits.clone} Clones + {plan.credits.broll} B-Rolls por mês
+                {plan.credits} créditos por mês
               </p>
 
               <ButtonLink
@@ -424,10 +424,10 @@ function Pricing() {
             Comece sem pagar
           </span>
           <p className="text-sm leading-relaxed text-ink-soft">
-            A conta gratuita já vem com <strong className="text-ink">1 vídeo de Clone</strong> e{" "}
-            <strong className="text-ink">2 vídeos B-Roll</strong>. Teste com o seu rosto e a sua voz
-            antes de escolher um plano — e, se precisar de mais volume em um mês específico, compre
-            um pacote avulso dentro do painel.
+            A conta gratuita vem com <strong className="text-ink">6 créditos</strong>: dá para um
+            vídeo com você na tela e dois com cenas reais. Teste com o seu rosto e a sua voz antes
+            de escolher um plano — e, se precisar de mais volume em um mês específico, compre uma
+            recarga dentro do painel.
           </p>
           <ButtonLink href="/login" className="mt-1">
             Criar conta grátis

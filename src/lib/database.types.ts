@@ -5,7 +5,8 @@
  */
 
 export type PlanTier = "free" | "starter" | "pro" | "agency";
-export type VideoType = "clone" | "broll";
+/** "motion" existe no banco desde a 0004, mas ainda nao e oferecido na interface. */
+export type VideoType = "clone" | "broll" | "motion";
 export type VideoStatus = "processing" | "completed" | "failed";
 export type PurchaseKind = "subscription" | "pack";
 export type PurchaseStatus = "pending" | "paid" | "canceled" | "failed";
@@ -15,8 +16,7 @@ export type Profile = {
   company_name: string | null;
   niche: string | null;
   plan_tier: PlanTier;
-  credits_clone: number;
-  credits_broll: number;
+  credits: number;
   voice_id: string | null;
   base_video_url: string | null;
   base_audio_url: string | null;
@@ -36,8 +36,7 @@ export type Purchase = {
   catalog_id: string;
   description: string;
   amount_cents: number;
-  credits_clone: number;
-  credits_broll: number;
+  credits: number;
   plan_tier: Exclude<PlanTier, "free"> | null;
   status: PurchaseStatus;
   asaas_customer_id: string | null;

@@ -55,7 +55,7 @@ export async function generateVideoAction(input: Input): Promise<GenerateResult>
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("voice_id, base_video_url, credits_clone, credits_broll")
+    .select("voice_id, base_video_url, credits")
     .eq("id", user.id)
     .single();
 

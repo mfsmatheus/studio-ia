@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { ArrowRight, Clapperboard, Sparkles, UserRound, Video, Wand2 } from "lucide-react";
+import { ArrowRight, Sparkles, Video, Wand2 } from "lucide-react";
 
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Alert, ButtonLink, Card } from "@/components/ui";
 import { VideoCard } from "@/components/video-card";
 import { displayName, isCloneReady, requireAccount } from "@/lib/account";
+import { FORMATOS_DISPONIVEIS, quantosVideos } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import type { Video as VideoRow } from "@/lib/database.types";
 
@@ -23,7 +24,7 @@ export default async function DashboardPage() {
   const list: VideoRow[] = videos ?? [];
   const hasProcessing = list.some((video) => video.status === "processing");
   const cloneReady = isCloneReady(profile);
-  const noCredits = profile.credits_clone <= 0 && profile.credits_broll <= 0;
+  const noCredits = profile.credits <= 0;
 
   return (
     <div className="space-y-6">
@@ -53,28 +54,13 @@ export default async function DashboardPage() {
       {/* Banner de onboarding */}
       {!cloneReady && <CloneSetupBanner hasVideo={Boolean(profile.base_video_url)} hasVoice={Boolean(profile.voice_id)} />}
 
-      {/* Créditos */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <CreditCard
-          icon={<UserRound className="size-4" aria-hidden />}
-          value={profile.credits_clone}
-          singular="vídeo de Clone"
-          plural="vídeos de Clone"
-          description="Você aparece falando o roteiro, no seu rosto e na sua voz."
-        />
-        <CreditCard
-          icon={<Clapperboard className="size-4" aria-hidden />}
-          value={profile.credits_broll}
-          singular="vídeo B-Roll"
-          plural="vídeos B-Roll"
-          description="Imagens dinâmicas narradas pela sua voz clonada."
-        />
-      </div>
+      {/* Saldo */}
+      <SaldoCard credits={profile.credits} />
 
       {noCredits && (
         <Alert tone="warn">
-          Seus créditos acabaram. Para continuar gerando vídeos, faça upgrade do plano{" "}
-          <strong>{profile.plan_tier}</strong> — fale com o suporte.
+          Seus créditos acabaram. Para continuar gerando, faça upgrade do plano{" "}
+          <strong>{profile.plan_tier}</strong> ou compre uma recarga em Planos.
         </Alert>
       )}
 
@@ -153,36 +139,32 @@ function CloneSetupBanner({ hasVideo, hasVoice }: { hasVideo: boolean; hasVoice:
   );
 }
 
-function CreditCard({
-  icon,
-  value,
-  singular,
-  plural,
-  description,
-}: {
-  icon: React.ReactNode;
-  value: number;
-  singular: string;
-  plural: string;
-  description: string;
-}) {
+function SaldoCard({ credits }: { credits: number }) {
   return (
     <Card className="p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-soft px-2 py-1 text-xs font-semibold text-brand-strong">
-            {icon}
-            Saldo
-          </span>
-          <p className="mt-3 text-3xl font-bold tabular-nums tracking-tight text-ink">
-            {value}{" "}
-            <span className="text-sm font-semibold text-muted">
-              {value === 1 ? singular : plural}
+      <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-soft px-2 py-1 text-xs font-semibold text-brand-strong">
+        <Sparkles className="size-4" aria-hidden />
+        Saldo
+      </span>
+
+      <p className="mt-3 text-3xl font-bold tabular-nums tracking-tight text-ink">
+        {credits}{" "}
+        <span className="text-sm font-semibold text-muted">
+          {credits === 1 ? "crédito" : "créditos"}
+        </span>
+      </p>
+
+      {/* O saldo sozinho não diz nada: o que importa é quantos vídeos ele compra. */}
+      <ul className="mt-4 space-y-1.5 border-t border-line pt-3">
+        {FORMATOS_DISPONIVEIS.map((formato) => (
+          <li key={formato.id} className="flex items-baseline justify-between gap-4 text-xs">
+            <span className="text-muted">{formato.name}</span>
+            <span className="shrink-0 font-semibold tabular-nums text-ink-soft">
+              {quantosVideos(credits, formato.cost)}
             </span>
-          </p>
-          <p className="mt-1.5 text-xs leading-relaxed text-muted">{description}</p>
-        </div>
-      </div>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

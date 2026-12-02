@@ -20,40 +20,22 @@ import {
   type ScriptStructureId,
 } from "@/lib/scripts";
 import type { VideoType } from "@/lib/database.types";
+import { FORMATOS_DISPONIVEIS, custoDe } from "@/lib/formatos";
 import { generateVideoAction } from "./actions";
 
-const FORMATS: Array<{
-  value: VideoType;
-  title: string;
-  description: string;
-  cost: string;
-  icon: typeof UserRound;
-}> = [
-  {
-    value: "clone",
-    title: "Meu Clone Falando",
-    description: "Você aparece na tela falando o roteiro, com o seu rosto e a sua voz.",
-    cost: "1 crédito de Clone",
-    icon: UserRound,
-  },
-  {
-    value: "broll",
-    title: "Vídeo Dinâmico + Minha Voz",
-    description: "Imagens e cortes dinâmicos narrados pela sua voz clonada.",
-    cost: "1 crédito de B-Roll",
-    icon: Clapperboard,
-  },
-];
+const ICONES: Record<VideoType, typeof UserRound> = {
+  clone: UserRound,
+  broll: Clapperboard,
+  motion: Wand2,
+};
 
 export function CriarForm({
-  creditsClone,
-  creditsBroll,
+  credits,
   cloneReady,
   voiceReady,
   niche,
 }: {
-  creditsClone: number;
-  creditsBroll: number;
+  credits: number;
   cloneReady: boolean;
   voiceReady: boolean;
   niche: string | null;
@@ -62,14 +44,15 @@ export function CriarForm({
   const [pending, startTransition] = useTransition();
 
   const [videoType, setVideoType] = useState<VideoType>(
-    creditsClone > 0 && cloneReady ? "clone" : "broll",
+    cloneReady && credits >= custoDe("clone")! ? "clone" : "broll",
   );
   const [topic, setTopic] = useState("");
   const [structureId, setStructureId] = useState<ScriptStructureId | null>(null);
   const [script, setScript] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const credits = videoType === "clone" ? creditsClone : creditsBroll;
+  const custo = custoDe(videoType) ?? 1;
+  const semSaldo = credits < custo;
   const blockedByClone = videoType === "clone" && !cloneReady;
   const remaining = SCRIPT_MAX_LENGTH - script.length;
   const seconds = estimateSeconds(script);
@@ -88,7 +71,7 @@ export function CriarForm({
     if (script.length > SCRIPT_MAX_LENGTH) {
       return setError(`O roteiro passa de ${SCRIPT_MAX_LENGTH} caracteres.`);
     }
-    if (credits <= 0) return setError("Você não tem créditos desse formato.");
+    if (semSaldo) return setError(`Este formato custa ${custo} créditos e você tem ${credits}.`);
 
     const structureLabel = SCRIPT_STRUCTURES.find((s) => s.id === structureId)?.label;
 
@@ -110,7 +93,7 @@ export function CriarForm({
     });
   }
 
-  const disabled = pending || credits <= 0 || blockedByClone || !voiceReady;
+  const disabled = pending || semSaldo || blockedByClone || !voiceReady;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -118,13 +101,18 @@ export function CriarForm({
       <Card className="space-y-4 p-5 sm:p-6">
         <div>
           <h2 className="text-base font-bold tracking-tight text-ink">1. Formato do vídeo</h2>
-          <p className="mt-1 text-sm text-muted">Cada geração consome 1 crédito do formato escolhido.</p>
+          <p className="mt-1 text-sm text-muted">
+            Você tem <strong className="text-ink">{credits}</strong>{" "}
+            {credits === 1 ? "crédito" : "créditos"}. Cada formato consome um tanto diferente.
+          </p>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          {FORMATS.map(({ value, title, description, cost, icon: Icon }) => {
+          {FORMATOS_DISPONIVEIS.map((formato) => {
+            const value = formato.id;
+            const Icon = ICONES[value];
             const selected = videoType === value;
-            const available = value === "clone" ? creditsClone : creditsBroll;
+            const cabem = Math.floor(credits / formato.cost);
             const needsSetup = value === "clone" && !cloneReady;
 
             return (
@@ -151,13 +139,15 @@ export function CriarForm({
                 >
                   <Icon className="size-4.5" aria-hidden />
                 </span>
-                <p className="mt-3 text-sm font-bold text-ink">{title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-muted">{description}</p>
+                <p className="mt-3 text-sm font-bold text-ink">{formato.name}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted">{formato.description}</p>
                 <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold">
-                  <span className={selected ? "text-brand-strong" : "text-muted"}>{cost}</span>
+                  <span className={selected ? "text-brand-strong" : "text-muted"}>
+                    {formato.cost} {formato.cost === 1 ? "crédito" : "créditos"}
+                  </span>
                   <span className="text-muted">·</span>
-                  <span className={available > 0 ? "text-emerald-600" : "text-red-600"}>
-                    {available} {available === 1 ? "disponível" : "disponíveis"}
+                  <span className={cabem > 0 ? "text-emerald-600" : "text-red-600"}>
+                    dá para {cabem}
                   </span>
                   {needsSetup && (
                     <>
@@ -279,10 +269,10 @@ export function CriarForm({
           Para vídeos de clone é preciso enviar o vídeo base de 30 segundos no onboarding.
         </Alert>
       )}
-      {credits <= 0 && (
+      {semSaldo && (
         <Alert tone="warn">
-          Sem créditos de {videoType === "clone" ? "Clone" : "B-Roll"} neste plano. Faça upgrade
-          para continuar gerando.
+          Este formato custa {custo} {custo === 1 ? "crédito" : "créditos"} e você tem {credits}.
+          Faça upgrade ou recarregue para continuar gerando.
         </Alert>
       )}
       {error && <Alert tone="danger">{error}</Alert>}

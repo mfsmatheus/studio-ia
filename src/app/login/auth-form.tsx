@@ -147,8 +147,8 @@ export function AuthForm({ next }: { next: string }) {
 
         <p className="text-center text-xs leading-relaxed text-muted">
           {isSignUp
-            ? "No plano gratuito você já começa com 1 vídeo de clone e 2 vídeos b-roll."
-            : "Esqueceu a senha? Fale com o suporte para receber um link de redefinição."}
+            ? "No plano gratuito você começa com 6 créditos: um vídeo com você na tela e dois com cenas reais."
+            : "Esqueceu a senha? A recuperação por e-mail ainda não está disponível."}
         </p>
       </form>
     </div>

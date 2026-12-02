@@ -15,16 +15,15 @@ create table if not exists public.profiles (
   company_name    text,
   niche           text,
   plan_tier       text        not null default 'free',
-  credits_clone   integer     not null default 1,
-  credits_broll   integer     not null default 2,
+  -- Saldo unico. Cada formato custa um peso, definido em credit_cost().
+  credits         integer     not null default 6,
   voice_id        text,
   base_video_url  text,
   base_audio_url  text,
   created_at      timestamptz not null default now(),
   constraint profiles_plan_tier_check
     check (plan_tier in ('free', 'starter', 'pro')),
-  constraint profiles_credits_clone_check check (credits_clone >= 0),
-  constraint profiles_credits_broll_check check (credits_broll >= 0)
+  constraint profiles_credits_check check (credits >= 0)
 );
 
 -- `base_audio_url` não estava na especificação original, mas o onboarding faz
@@ -51,7 +50,7 @@ create table if not exists public.videos (
   final_video_url text,
   error_message   text,
   created_at      timestamptz not null default now(),
-  constraint videos_video_type_check check (video_type in ('clone', 'broll')),
+  constraint videos_video_type_check check (video_type in ('clone', 'broll', 'motion')),
   constraint videos_status_check check (status in ('processing', 'completed', 'failed'))
 );
 
@@ -149,6 +148,22 @@ create policy "videos_delete_own"
 --  5. RPC: cria o job de vídeo descontando 1 crédito atomicamente
 -- ============================================================================
 
+-- Quanto custa, em creditos, um video de cada formato. O peso vem do custo
+-- real de producao: o clone paga fal.ai e ElevenLabs, a animacao ocupa CPU do
+-- servidor, o b-roll paga so a narracao. Null para tipo invalido -- e assim
+-- que create_video_job rejeita formato desconhecido.
+create or replace function public.credit_cost(p_video_type text)
+returns integer
+language sql
+immutable
+as $$
+  select case p_video_type
+           when 'clone'  then 4
+           when 'motion' then 2
+           when 'broll'  then 1
+         end;
+$$;
+
 create or replace function public.create_video_job(
   p_title      text,
   p_video_type text,
@@ -162,6 +177,7 @@ set search_path = public
 as $$
 declare
   v_user    uuid := auth.uid();
+  v_custo   integer;
   v_rows    integer;
   v_video   public.videos;
 begin
@@ -169,7 +185,9 @@ begin
     raise exception 'NAO_AUTENTICADO';
   end if;
 
-  if p_video_type not in ('clone', 'broll') then
+  v_custo := public.credit_cost(p_video_type);
+
+  if v_custo is null then
     raise exception 'TIPO_INVALIDO';
   end if;
 
@@ -181,17 +199,11 @@ begin
     raise exception 'ROTEIRO_LONGO';
   end if;
 
-  -- O WHERE com `> 0` é o que torna o desconto seguro contra cliques duplos:
-  -- se não havia crédito, nenhuma linha é afetada e nada é inserido.
-  if p_video_type = 'clone' then
-    update public.profiles
-       set credits_clone = credits_clone - 1
-     where id = v_user and credits_clone > 0;
-  else
-    update public.profiles
-       set credits_broll = credits_broll - 1
-     where id = v_user and credits_broll > 0;
-  end if;
+  -- O WHERE com `>= v_custo` é o que torna o desconto seguro contra cliques
+  -- duplos: sem saldo suficiente nenhuma linha é afetada e nada é inserido.
+  update public.profiles
+     set credits = credits - v_custo
+   where id = v_user and credits >= v_custo;
 
   get diagnostics v_rows = row_count;
 
@@ -248,11 +260,9 @@ begin
     return;  -- nada a estornar
   end if;
 
-  if v_type = 'clone' then
-    update public.profiles set credits_clone = credits_clone + 1 where id = v_user;
-  else
-    update public.profiles set credits_broll = credits_broll + 1 where id = v_user;
-  end if;
+  update public.profiles
+     set credits = credits + coalesce(public.credit_cost(v_type), 0)
+   where id = v_user;
 end;
 $$;
 

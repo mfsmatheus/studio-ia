@@ -8,11 +8,6 @@
 
 import type { PlanTier } from "@/lib/database.types";
 
-export type CreditGrant = {
-  clone: number;
-  broll: number;
-};
-
 export type Plan = {
   id: "starter" | "pro" | "agency";
   /** Nunca "free": um plano pago sempre promove o tier. */
@@ -21,17 +16,18 @@ export type Plan = {
   tagline: string;
   /** Centavos — evita float em dinheiro. */
   priceCents: number;
-  credits: CreditGrant;
+  /** Saldo único. Quanto cada formato consome está em lib/formatos.ts. */
+  credits: number;
   highlight?: boolean;
   features: string[];
 };
 
 export type CreditPack = {
-  id: "pack-clone" | "pack-broll" | "pack-combo";
+  id: "pack-12" | "pack-30" | "pack-60";
   name: string;
   tagline: string;
   priceCents: number;
-  credits: CreditGrant;
+  credits: number;
   highlight?: boolean;
 };
 
@@ -46,13 +42,12 @@ export const PLANS: Plan[] = [
     name: "Starter",
     tagline: "Para quem está começando a postar com constância.",
     priceCents: 9_700,
-    credits: { clone: 5, broll: 10 },
+    credits: 30,
     features: [
-      "5 vídeos de Clone por mês",
-      "10 vídeos B-Roll por mês",
-      "Clone digital + voz clonada",
-      "Roteiros com as 5 estruturas prontas",
-      "Download em 9:16 sem marca d'água",
+      "Até 7 vídeos com você na tela, ou 30 com cenas reais",
+      "Clone digital com a sua voz",
+      "5 estruturas de roteiro prontas",
+      "Download em 9:16, sem marca d'água",
     ],
   },
   {
@@ -61,14 +56,12 @@ export const PLANS: Plan[] = [
     name: "Pro",
     tagline: "O ritmo de quem publica quase todo dia.",
     priceCents: 19_700,
-    credits: { clone: 15, broll: 30 },
+    credits: 90,
     highlight: true,
     features: [
-      "15 vídeos de Clone por mês",
-      "30 vídeos B-Roll por mês",
+      "Até 22 vídeos com você na tela, ou 90 com cenas reais",
       "Tudo do Starter",
-      "Fila de renderização prioritária",
-      "Suporte por WhatsApp",
+      "Recarga avulsa quando o saldo acabar antes do mês",
     ],
   },
   {
@@ -77,13 +70,11 @@ export const PLANS: Plan[] = [
     name: "Agência",
     tagline: "Volume para atender uma carteira de clientes.",
     priceCents: 34_700,
-    credits: { clone: 35, broll: 60 },
+    credits: 200,
     features: [
-      "35 vídeos de Clone por mês",
-      "60 vídeos B-Roll por mês",
+      "Até 50 vídeos com você na tela, ou 200 com cenas reais",
       "Tudo do Pro",
-      "Créditos extras com desconto",
-      "Onboarding assistido do clone",
+      "Saldo que aguenta vários clientes no mesmo mês",
     ],
   },
 ];
@@ -99,26 +90,26 @@ export const PLANS: Plan[] = [
  */
 export const CREDIT_PACKS: CreditPack[] = [
   {
-    id: "pack-clone",
-    name: "Pacote Clone",
-    tagline: "Para aquela campanha que pediu mais vídeos com o seu rosto.",
+    id: "pack-12",
+    name: "Recarga 12",
+    tagline: "Para fechar a semana sem esperar a renovação.",
     priceCents: 7_900,
-    credits: { clone: 3, broll: 0 },
+    credits: 12,
   },
   {
-    id: "pack-broll",
-    name: "Pacote B-Roll",
-    tagline: "Volume de cortes narrados pela sua voz.",
-    priceCents: 6_900,
-    credits: { clone: 0, broll: 10 },
-  },
-  {
-    id: "pack-combo",
-    name: "Pacote Combo",
-    tagline: "O mais pedido: clone e b-roll na mesma recarga.",
+    id: "pack-30",
+    name: "Recarga 30",
+    tagline: "O mais pedido: um mês inteiro de Starter em saldo avulso.",
     priceCents: 12_900,
-    credits: { clone: 5, broll: 10 },
+    credits: 30,
     highlight: true,
+  },
+  {
+    id: "pack-60",
+    name: "Recarga 60",
+    tagline: "Campanha grande, lançamento, mutirão de gravação.",
+    priceCents: 23_900,
+    credits: 60,
   },
 ];
 
@@ -148,7 +139,7 @@ export function itemPriceCents(item: CatalogItem): number {
   return item.kind === "subscription" ? item.plan.priceCents : item.pack.priceCents;
 }
 
-export function itemCredits(item: CatalogItem): CreditGrant {
+export function itemCredits(item: CatalogItem): number {
   return item.kind === "subscription" ? item.plan.credits : item.pack.credits;
 }
 

@@ -186,7 +186,7 @@ export function PlanosClient({
                 </p>
 
                 <p className="mt-2 text-xs font-semibold text-brand-strong">
-                  {plan.credits.clone} Clones + {plan.credits.broll} B-Rolls por mês
+                  {plan.credits} créditos por mês
                 </p>
 
                 <Button
@@ -241,18 +241,10 @@ export function PlanosClient({
               </p>
 
               <ul className="mt-4 space-y-2">
-                {pack.credits.clone > 0 && (
-                  <li className="flex gap-2.5 text-sm text-ink-soft">
-                    <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />+
-                    {pack.credits.clone} créditos de Clone
-                  </li>
-                )}
-                {pack.credits.broll > 0 && (
-                  <li className="flex gap-2.5 text-sm text-ink-soft">
-                    <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />+
-                    {pack.credits.broll} créditos de B-Roll
-                  </li>
-                )}
+                <li className="flex gap-2.5 text-sm text-ink-soft">
+                  <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />+
+                  {pack.credits} créditos
+                </li>
                 <li className="flex gap-2.5 text-sm text-ink-soft">
                   <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
                   Sem validade: ficam no saldo até você usar
@@ -317,8 +309,8 @@ export function PlanosClient({
               </p>
               <p>
                 Os créditos que já estão no seu saldo <strong className="text-ink">não somem</strong>.
-                Os {confirmingPlan.credits.clone} Clones e {confirmingPlan.credits.broll} B-Rolls do
-                novo plano entram quando o pagamento for confirmado.
+                Os {confirmingPlan.credits} créditos do novo plano entram quando o pagamento
+                for confirmado.
               </p>
             </div>
 

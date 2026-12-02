@@ -29,8 +29,7 @@ export default async function CriarPage() {
       </div>
 
       <CriarForm
-        creditsClone={profile.credits_clone}
-        creditsBroll={profile.credits_broll}
+        credits={profile.credits}
         cloneReady={isCloneReady(profile)}
         voiceReady={Boolean(profile.voice_id)}
         niche={profile.niche}
