@@ -1,5 +1,6 @@
 import { Clapperboard, Download, Play, UserRound } from "lucide-react";
 
+import { DeleteVideoButton } from "@/components/delete-video-button";
 import { StatusBadge } from "@/components/status-badge";
 import { Card } from "@/components/ui";
 import type { Video } from "@/lib/database.types";
@@ -68,10 +69,12 @@ export function VideoCard({ video }: { video: Video }) {
         <p className="line-clamp-3 flex-1 text-xs leading-relaxed text-muted">{video.script}</p>
 
         <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
-          <span className="text-[11px] text-muted">
+          <span className="min-w-0 truncate text-[11px] text-muted">
             {DATE_FORMAT.format(new Date(video.created_at))}
             {video.category ? ` · ${video.category}` : ""}
           </span>
+
+          <DeleteVideoButton videoId={video.id} title={video.title} />
 
           {video.status === "completed" && video.final_video_url && (
             <a
