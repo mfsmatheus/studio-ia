@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { saveOnboardingAction } from "./actions";
 
 const VIDEO_MAX_BYTES = 200 * 1024 * 1024; // 200 MB
-const AUDIO_MAX_BYTES = 25 * 1024 * 1024; //  25 MB
+const AUDIO_MAX_BYTES = 50 * 1024 * 1024; //  50 MB (2 min em WAV passa de 20 MB)
 
 const VIDEO_EXTENSIONS = [".mp4", ".mov", ".webm"];
 const AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a", ".aac"];
@@ -82,9 +82,9 @@ export function OnboardingForm({
     setVideoFile(file);
 
     const duration = await readDuration(file, "video");
-    if (duration !== null && (duration < 8 || duration > 90)) {
+    if (duration !== null && (duration < 20 || duration > 120)) {
       setWarning(
-        `Seu vídeo tem ${Math.round(duration)}s. O ideal são 15s olhando fixo para a câmera — fora dessa faixa o clone costuma ficar menos natural.`,
+        `Seu vídeo tem ${Math.round(duration)}s. O ideal são 30s olhando fixo para a câmera: base mais curta que a narração faz o vídeo reiniciar no meio da fala.`,
       );
     }
   }
@@ -97,15 +97,15 @@ export function OnboardingForm({
       return setError("O áudio precisa ser MP3, WAV, M4A ou AAC.");
     }
     if (file.size > AUDIO_MAX_BYTES) {
-      return setError(`O áudio tem ${formatSize(file.size)} — o limite é 25 MB.`);
+      return setError(`O áudio tem ${formatSize(file.size)} — o limite é 50 MB.`);
     }
 
     setAudioFile(file);
 
     const duration = await readDuration(file, "audio");
-    if (duration !== null && duration < 15) {
+    if (duration !== null && duration < 90) {
       setWarning(
-        `Seu áudio tem ${Math.round(duration)}s. Abaixo de 30s a clonagem de voz perde fidelidade.`,
+        `Seu áudio tem ${Math.round(duration)}s. O ideal são 2 minutos: com amostra curta a voz sai parecida, mas não igual à sua.`,
       );
     }
   }
@@ -188,9 +188,10 @@ export function OnboardingForm({
         <div>
           <h2 className="text-base font-bold tracking-tight text-ink">1. Vídeo base</h2>
           <p className="mt-1 text-sm leading-relaxed text-muted">
-            Grave <strong className="font-semibold text-ink">15 segundos olhando para a câmera</strong>{" "}
+            Grave <strong className="font-semibold text-ink">30 segundos olhando para a câmera</strong>{" "}
             em um ambiente bem iluminado e silencioso. Fale naturalmente, sem cortes, sem música
-            ao fundo, com o rosto centralizado e os ombros visíveis.
+            ao fundo, com o rosto centralizado e os ombros visíveis. Base mais curta que a
+            narração faz o vídeo reiniciar no meio da fala — e isso aparece.
           </p>
         </div>
 
@@ -209,9 +210,9 @@ export function OnboardingForm({
         <div>
           <h2 className="text-base font-bold tracking-tight text-ink">2. Áudio da sua voz</h2>
           <p className="mt-1 text-sm leading-relaxed text-muted">
-            <strong className="font-semibold text-ink">30 segundos</strong> falando sem pausas
-            longas, no mesmo tom que você usa nos vídeos. Grave em local silencioso, perto do
-            microfone, sem eco.
+            <strong className="font-semibold text-ink">2 minutos</strong> falando no mesmo tom
+            que você usa nos vídeos. Fale, não leia: texto lido tem ritmo artificial, e o clone
+            aprende esse ritmo. Local silencioso, perto do microfone, sem eco.
           </p>
         </div>
 

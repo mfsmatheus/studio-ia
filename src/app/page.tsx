@@ -21,7 +21,7 @@ import { PLANS, formatBRL } from "@/lib/billing";
 export const metadata: Metadata = {
   title: "Studio IA — vídeos com o seu clone digital",
   description:
-    "Grave 15 segundos uma vez e gere vídeos verticais com o seu rosto e a sua voz. Planos a partir de R$ 97/mês.",
+    "Grave 30 segundos uma vez e gere vídeos verticais com o seu rosto e a sua voz. Planos a partir de R$ 97/mês.",
 };
 
 /* -------------------------------------------------------------------------- */
@@ -36,12 +36,12 @@ const BENEFITS = [
   {
     icon: UserRound,
     title: "Seu clone digital",
-    body: "Uma gravação de 15 segundos vira um avatar que fala qualquer roteiro, com o seu rosto e o seu jeito.",
+    body: "Uma gravação de 30 segundos vira um avatar que fala qualquer roteiro, com o seu rosto e o seu jeito.",
   },
   {
     icon: Mic,
     title: "Sua voz, sem regravar",
-    body: "30 segundos de áudio bastam. A narração sai no seu timbre, não numa voz genérica de robô.",
+    body: "2 minutos de amostra e a narração sai no seu timbre, não numa voz genérica de robô.",
   },
   {
     icon: Wand2,
@@ -69,7 +69,7 @@ const STEPS = [
   {
     number: "01",
     title: "Configure seu clone, uma vez só",
-    body: "Grave 15 segundos olhando para a câmera e mande 30 segundos da sua voz. Depois disso você nunca mais precisa montar estúdio.",
+    body: "Grave 30 segundos olhando para a câmera e mande 2 minutos da sua voz. Depois disso você nunca mais precisa montar estúdio.",
     icon: Sparkles,
   },
   {
@@ -95,7 +95,7 @@ const FAQ = [
   {
     question: "O clone fica parecido comigo mesmo?",
     answer:
-      "Fica melhor quanto melhor for a gravação base: 15 segundos, luz na sua frente, ambiente silencioso e o rosto centralizado. O onboarding avisa quando algo está fora dessa faixa.",
+      "Fica melhor quanto melhor for a gravação base: 30 segundos, luz na sua frente, ambiente silencioso e o rosto centralizado. Para a voz, 2 minutos falando naturalmente — amostra curta deixa o clone parecido, mas não igual. O onboarding avisa quando algo está fora dessa faixa.",
   },
   {
     question: "Dá para testar antes de assinar?",
@@ -194,7 +194,7 @@ function Hero() {
         </h1>
 
         <p className="mx-auto mt-5 max-w-xl text-pretty text-base leading-relaxed text-ink-soft sm:text-lg">
-          Grave 15 segundos uma única vez. Depois disso, todo vídeo vertical sai com o seu rosto e a
+          Grave 30 segundos uma única vez. Depois disso, todo vídeo vertical sai com o seu rosto e a
           sua voz — sem estúdio, sem editor, sem esperar três dias.
         </p>
 
@@ -480,7 +480,7 @@ function FinalCta() {
           O próximo vídeo pode estar pronto antes do seu café.
         </h2>
         <p className="relative mx-auto mt-4 max-w-xl text-pretty text-base leading-relaxed text-indigo-100">
-          Crie a conta, grave os 15 segundos e veja o seu clone falando o primeiro roteiro ainda
+          Crie a conta, grave os 30 segundos e veja o seu clone falando o primeiro roteiro ainda
           hoje.
         </p>
 

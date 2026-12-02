@@ -13,6 +13,7 @@ const TIPS = [
   "Luz na sua frente (janela ou ring light), nunca atrás.",
   "Fundo limpo e silencioso: sem TV, sem ventilador, sem música.",
   "Olhe para a lente, não para a tela, e fale como fala para um cliente.",
+  "No áudio, explique algo que você domina em vez de ler — e varie a entonação.",
 ];
 
 export default async function OnboardingPage() {
@@ -32,7 +33,7 @@ export default async function OnboardingPage() {
           Configure seu Clone Digital
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          Uma única gravação de 15 segundos e uma amostra de voz de 30 segundos. Depois disso, todo
+          Uma única gravação de 30 segundos e uma amostra de voz de 2 minutos. Depois disso, todo
           vídeo sai pronto sem você precisar gravar de novo.
         </p>
       </div>

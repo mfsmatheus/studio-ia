@@ -276,7 +276,7 @@ export function CriarForm({
       )}
       {blockedByClone && voiceReady && (
         <Alert tone="warn">
-          Para vídeos de clone é preciso enviar o vídeo base de 15 segundos no onboarding.
+          Para vídeos de clone é preciso enviar o vídeo base de 30 segundos no onboarding.
         </Alert>
       )}
       {credits <= 0 && (

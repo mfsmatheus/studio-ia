@@ -115,7 +115,7 @@ function CloneSetupBanner({ hasVideo, hasVoice }: { hasVideo: boolean; hasVoice:
   const pending = !hasVideo && !hasVoice
     ? "Faltam o vídeo base e a amostra de voz."
     : !hasVideo
-      ? "Falta o vídeo base de 15 segundos."
+      ? "Falta o vídeo base de 30 segundos."
       : "Sua voz ainda está sendo processada ou falta a amostra de áudio.";
 
   return (

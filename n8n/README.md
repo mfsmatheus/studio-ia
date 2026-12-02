@@ -66,7 +66,7 @@ cena e duração). Aí o **Switch** olha o `video_type`.
 `sync_mode: loop`.
 
 > **Não use `cut_off` aqui.** Ele corta o resultado no tamanho do *vídeo* e
-> descarta o áudio que sobra. Com base de 15s e roteiro de até 25s, o final
+> descarta o áudio que sobra. Com base mais curta que a narração, o final
 > da fala — onde está a chamada para ação — some sem erro nenhum, e só se
 > descobre assistindo. `loop` repete o vídeo base até o áudio acabar.
 

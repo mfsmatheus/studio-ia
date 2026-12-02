@@ -10,12 +10,12 @@ const HIGHLIGHTS = [
   {
     icon: Wand2,
     title: "Seu clone digital",
-    body: "Grave 15 segundos uma vez e gere quantos vídeos quiser falando por você.",
+    body: "Grave 30 segundos uma vez e gere quantos vídeos quiser falando por você.",
   },
   {
     icon: Mic,
     title: "Sua voz, sem gravar de novo",
-    body: "30 segundos de áudio bastam para narrar b-rolls com a sua própria voz.",
+    body: "2 minutos de amostra e a narração sai no seu timbre, em qualquer roteiro.",
   },
   {
     icon: Clock3,
