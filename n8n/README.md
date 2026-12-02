@@ -36,7 +36,8 @@ O segundo workflow se divide em dois caminhos logo depois de gerar a narração,
 | `supabase_url` | `https://SEU-PROJETO.supabase.co` |
 | `supabase_service_role_key` | service_role do Supabase (ignora RLS para subir o áudio) |
 | `elevenlabs_api_key` | sua chave da ElevenLabs |
-| `fal_api_key` | sua chave do fal.ai |
+| `fal_api_key` | sua chave do fal.ai (só o ramo Clone usa) |
+| `pexels_api_key` | chave gratuita do Pexels — pegue em pexels.com/api |
 | `webhook_secret` | o mesmo valor de `N8N_CALLBACK_SECRET` |
 
 O `callback_url` do segundo workflow **não** é configurado aqui: ele vem no corpo
@@ -57,10 +58,10 @@ Se você remover esse nó, o app vai estornar o crédito achando que o n8n caiu.
 ## Os dois caminhos do `2-gerar-video.json`
 
 O tronco é comum: narração na ElevenLabs → upload no bucket `avatars` → URL assinada.
-O nó **Preparar** calcula de uma vez o que os dois ramos usam (URL do áudio, prompt da
-cena e duração). Aí o **Switch** olha o `video_type`.
+O nó **Preparar** calcula o que os dois ramos usam: URL do áudio, termo de busca da
+cena e a duração estimada da narração. Aí o **Switch** olha o `video_type`.
 
-### Ramo `clone` — um job
+### Ramo `clone` — um job pago
 
 `fal-ai/sync-lipsync` recebe o vídeo base do onboarding e a narração, com
 `sync_mode: loop`.
@@ -70,27 +71,41 @@ cena e duração). Aí o **Switch** olha o `video_type`.
 > da fala — onde está a chamada para ação — some sem erro nenhum, e só se
 > descobre assistindo. `loop` repete o vídeo base até o áudio acabar.
 
-### Ramo `broll` — dois jobs em sequência
+Custo medido: cerca de **US$ 0,20** por vídeo, com uns 4 minutos de fila.
 
-1. `bytedance/seedance-2.5/us/text-to-video` gera a cena vertical a partir do tema,
-   com `aspect_ratio: "9:16"`, `resolution: "720p"` e `generate_audio: false` — sem
-   esse último, a cena viria com som próprio competindo com a narração.
-2. `fal-ai/ffmpeg-api/merge-audio-video` cola a narração na cena.
+### Ramo `broll` — sem fila e sem custo
 
-Cada job tem o seu próprio laço de espera, porque cada um tem a sua `status_url`.
+1. **Pexels** (`GET /v1/videos/search`) devolve clipes verticais na hora, de graça.
+2. **Escolher clipe** é um nó de código: pega o clipe mais curto que ainda cobre a
+   narração, em MP4 vertical, evitando 4K (arquivo enorme, sem ganho no feed).
+3. **Juntar no servidor** chama `POST /api/render/merge` no próprio app, que roda
+   ffmpeg dentro do container, guarda o MP4 no Storage e devolve a URL assinada.
 
-**A duração da cena é calculada no nó Preparar**, a partir da contagem de palavras do
-roteiro (≈2,6 palavras por segundo, mais 2s de folga), limitada entre 5 e 30 segundos.
-30s é o teto do Seedance. Como o app já limita o roteiro a 400 caracteres (~25s), a
-narração cabe — mas se você aumentar esse limite no app, o áudio passa a ficar mais
-longo que a cena.
+Nenhuma das duas etapas tem fila, então este ramo **não precisa de laço de espera**.
 
-### O prompt da cena
+#### Por que não geramos mais a cena com IA
 
-Sai do campo `topic` que o usuário digitou em `/criar` (com o título como reserva),
-dentro de um molde em inglês que pede cena real, luz natural, câmera suave e **sem
-texto na tela**. Está no nó *Preparar*, campo `cena_prompt` — é o primeiro lugar a
-mexer se as cenas não estiverem saindo com a cara que você quer.
+A versão anterior usava `bytedance/seedance-2.5/us/text-to-video`. Funcionava, mas a
+conta não fechava:
+
+| | Custo por vídeo | Tempo |
+| --- | --- | --- |
+| Seedance (cena gerada) | **US$ 8,80** | ~11 min |
+| Pexels + ffmpeg próprio | **US$ 0** | segundos |
+
+Com 10 b-rolls no plano Starter de R$ 97, o custo passava de US$ 88. Medido na
+prática, não estimado.
+
+A troca muda o produto: em vez de uma cena feita sob medida para o tema, é um clipe
+real escolhido por palavra-chave. Para Reels isso costuma ficar melhor — mas é uma
+decisão de produto, não só de custo.
+
+> **Obrigação do Pexels:** as diretrizes da API pedem um **link visível para o
+> Pexels** em quem a utiliza, e crédito ao autor quando possível. O nó *Escolher
+> clipe* já devolve `autor` e `pagina` justamente para isso. Hoje o app **não exibe**
+> esse crédito — é pendência antes de vender.
+
+Limites do plano gratuito: 200 requisições por hora, 20.000 por mês.
 
 ## A armadilha do fal.ai
 
@@ -132,10 +147,11 @@ Confirmado nas páginas:
 - `fal-ai/sync-lipsync` recebe `video_url`, `audio_url` e `sync_mode`, e devolve
   `{ video: { url } }`. A fila autentica com `Authorization: Key <chave>` e devolve
   `request_id`, `status_url` e `response_url`.
-- `bytedance/seedance-2.5/us/text-to-video` aceita `prompt`, `duration` (4 a 30,
-  como string), `aspect_ratio` (inclui `9:16`), `resolution` e `generate_audio`.
-- `fal-ai/ffmpeg-api/merge-audio-video` recebe `video_url` e `audio_url` (e um
-  `start_offset` opcional) e devolve `{ video: { url } }`.
+- Pexels: a URL correta é `https://api.pexels.com/v1/videos/search` — a antiga,
+  sem o `/v1`, está sendo descontinuada. O header é `Authorization` com a chave
+  pura, sem `Bearer`. Aceita `orientation=portrait`, `size`, `locale=pt-BR` e
+  `per_page` até 80. Cada vídeo traz `duration` em segundos inteiros e
+  `video_files[]` com `quality`, `file_type`, `width`, `height` e `link`.
 - As URLs de status e resultado vêm na resposta do submit e **não devem ser
   montadas à mão**: para ids de vários segmentos elas usam só `owner/app`, e uma
   URL montada com o caminho completo responde 405.
@@ -149,13 +165,30 @@ Não confirmado nas páginas lidas, anotado aqui por honestidade:
 - Se `eleven_multilingual_v2` continua sendo a melhor escolha para português do
   Brasil. É o default da API hoje; vale comparar com os modelos de `GET /v1/models`.
 
-**Nenhum dos dois workflows foi executado contra as APIs reais** — não tenho suas
-chaves. A primeira execução de cada um merece ser acompanhada em **Executions**.
+Fora da documentação, medido em execução real:
+
+- `lipsync-1.8.0` e `lipsync-1.7.1` **não existem mais**; a API responde 422 pedindo
+  `lipsync-1.9.0-beta`, que é o default. Não há escolha de modelo a fazer.
+- Chave da ElevenLabs criada com escopo restrito responde 401 `missing_permissions`
+  mesmo com o plano certo. Precisa de `text_to_speech` e `voices`.
+- Voz vinda da Voice Library responde 402 no plano gratuito. Voz padrão funciona;
+  clonar a própria voz exige plano pago.
+
+**O ramo B-Roll com Pexels nunca foi executado.** O ramo Clone já rodou de ponta a
+ponta. A primeira execução do b-roll merece ser acompanhada em **Executions**, e o
+ponto mais incerto é se o `link` que o Pexels devolve pode ser baixado pelo nosso
+servidor sem autenticação — a documentação não diz, e as URLs têm cara de assinadas.
 
 ## Limitações conhecidas
 
-- **A cena do b-roll é uma só.** Um roteiro de 25s vira um único plano gerado, não
-  uma sequência de cortes. Para cortar mais, o caminho é gerar N cenas curtas e
-  concatenar antes do merge — mais chamadas, mais custo, mais tempo de fila.
-- **`start_offset` do merge não é usado.** A narração começa junto com a cena. Se
-  quiser um respiro no início, é esse o campo.
+- **O crédito ao Pexels não é exibido.** As diretrizes da API pedem link visível.
+  O nó *Escolher clipe* já devolve `autor` e `pagina`; falta mostrar no app.
+- **O clipe é um só.** Um roteiro de 25s vira um plano único, não uma sequência de
+  cortes. Concatenar vários clipes é possível com o mesmo ffmpeg, e agora sem custo
+  por chamada — é a evolução natural deste ramo.
+- **A busca depende do tema ser visual.** "Acordo trabalhista" devolve escritório
+  genérico; "aperto de mãos fechando acordo" devolve o que se espera. Vale orientar
+  isso na interface de `/criar`.
+- **ffmpeg roda no mesmo container do app.** Para o volume de um MVP tudo bem, mas
+  vídeo longo ou muitos pedidos ao mesmo tempo competem com as requisições web. O
+  passo seguinte é um container separado só para render.

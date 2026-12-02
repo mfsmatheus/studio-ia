@@ -53,6 +53,10 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
+# ffmpeg: usado por /api/render/merge para juntar o clipe de b-roll com a
+# narração. Faz aqui de graça o que o fal-ai/ffmpeg-api cobraria por chamada.
+RUN apk add --no-cache ffmpeg
+
 # Não roda como root.
 RUN addgroup --system --gid 1001 nodejs \
  && adduser --system --uid 1001 nextjs
