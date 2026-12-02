@@ -323,3 +323,28 @@ create policy "avatars_delete_own_folder"
     bucket_id = 'avatars'
     and (storage.foldername(name))[1] = auth.uid()::text
   );
+
+-- ============================================================================
+--  9. Permissões de service_role
+--
+--  O n8n escreve em `videos` e `profiles` com a service_role (ignorando RLS).
+--  Em projetos novos do Supabase, com as chaves sb_publishable_/sb_secret_,
+--  essa role NÃO nasce com privilégios de dados — só REFERENCES, TRIGGER e
+--  TRUNCATE. Sem o grant abaixo, o callback do n8n responde:
+--      500 — {"error":"permission denied for table videos"}
+--  e o vídeo fica preso em "Renderizando..." mesmo tendo sido gerado.
+-- ============================================================================
+
+grant usage on schema public to service_role;
+
+grant select, insert, update, delete
+   on public.profiles, public.videos
+   to service_role;
+
+grant usage, select on all sequences in schema public to service_role;
+
+alter default privileges in schema public
+  grant select, insert, update, delete on tables to service_role;
+
+alter default privileges in schema public
+  grant usage, select on sequences to service_role;
