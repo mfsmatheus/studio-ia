@@ -49,29 +49,59 @@ async function baixar(url: string, destino: string, rotulo: string) {
   await writeFile(destino, conteudo);
 }
 
-function rodarFfmpeg(args: string[]) {
-  return new Promise<void>((resolve, reject) => {
-    const processo = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
+function executar(bin: string, args: string[]) {
+  return new Promise<{ saida: string; erro: string; codigo: number }>((resolve, reject) => {
+    const processo = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
 
-    let saidaDeErro = "";
+    let saida = "";
+    let erro = "";
+    processo.stdout.on("data", (pedaco: Buffer) => {
+      saida += pedaco.toString();
+    });
     processo.stderr.on("data", (pedaco: Buffer) => {
-      saidaDeErro += pedaco.toString();
+      erro += pedaco.toString();
     });
 
     processo.on("error", (causa) => {
       reject(
-        new Error(
-          `não consegui executar o ffmpeg (${causa.message}). Ele está instalado na imagem?`,
-        ),
+        new Error(`não consegui executar o ${bin} (${causa.message}). Ele está instalado na imagem?`),
       );
     });
 
-    processo.on("close", (codigo) => {
-      if (codigo === 0) return resolve();
-      // O stderr do ffmpeg é longo; o final é onde fica o motivo.
-      reject(new Error(saidaDeErro.trim().slice(-600) || `ffmpeg saiu com código ${codigo}`));
-    });
+    processo.on("close", (codigo) => resolve({ saida, erro, codigo: codigo ?? -1 }));
   });
+}
+
+async function rodarFfmpeg(args: string[]) {
+  const { erro, codigo } = await executar("ffmpeg", args);
+  // O stderr do ffmpeg é longo; o final é onde fica o motivo.
+  if (codigo !== 0) {
+    throw new Error(erro.trim().slice(-600) || `ffmpeg saiu com código ${codigo}`);
+  }
+}
+
+/**
+ * Duração do arquivo em segundos, ou null se o ffprobe não souber dizer.
+ *
+ * Serve para cortar o vídeo exatamente onde a narração termina. O `-shortest`
+ * sozinho erra para mais — num teste com áudio de 20s ele entregou 21,36s, o
+ * que deixaria mais de um segundo de imagem muda no fim do reel.
+ */
+async function duracaoEmSegundos(arquivo: string): Promise<number | null> {
+  try {
+    const { saida, codigo } = await executar("ffprobe", [
+      "-v", "error",
+      "-show_entries", "format=duration",
+      "-of", "default=noprint_wrappers=1:nokey=1",
+      arquivo,
+    ]);
+
+    const segundos = Number.parseFloat(saida.trim());
+    return codigo === 0 && Number.isFinite(segundos) && segundos > 0 ? segundos : null;
+  } catch {
+    // ffprobe ausente não é motivo para derrubar o render: cai no -shortest.
+    return null;
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -117,12 +147,27 @@ export async function POST(request: NextRequest) {
       baixar(audioUrl, entradaAudio, "áudio"),
     ]);
 
+    const duracaoNarracao = await duracaoEmSegundos(entradaAudio);
+
     await rodarFfmpeg([
       "-y",
+      /*
+       * Repete o clipe até a narração acabar. Sem isto o vídeo terminaria
+       * junto com o clipe e cortaria a fala no meio — clipe de stock quase
+       * nunca chega aos 20s de uma narração. Precisa vir antes do `-i` a
+       * que se aplica.
+       */
+      "-stream_loop", "-1",
       "-i", entradaVideo,
       "-i", entradaAudio,
       "-map", "0:v:0",
       "-map", "1:a:0",
+      /*
+       * Fim exato na narração. Só cai no `-shortest` se o ffprobe não tiver
+       * conseguido medir o áudio — aí sobra um pouco de imagem no fim, mas o
+       * vídeo sai.
+       */
+      ...(duracaoNarracao ? ["-t", duracaoNarracao.toFixed(3)] : ["-shortest"]),
       /*
        * Recorte para 9:16 em 720x1280. `increase` amplia até cobrir os dois
        * lados e o `crop` tira o excesso pelo centro — funciona tanto para
@@ -136,9 +181,6 @@ export async function POST(request: NextRequest) {
       "-pix_fmt", "yuv420p",
       "-c:a", "aac",
       "-b:a", "192k",
-      // Termina junto com o mais curto. Como o clipe é escolhido com duração
-      // maior que a narração, na prática termina com a narração.
-      "-shortest",
       // Move o índice para o começo do arquivo: o player começa sem baixar tudo.
       "-movflags", "+faststart",
       saida,
