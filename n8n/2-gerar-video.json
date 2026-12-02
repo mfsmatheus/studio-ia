@@ -316,8 +316,8 @@
     },
     {
       "parameters": {
-        "content": "## Ramo Clone\n\nUm job só: o vídeo base de 15s do onboarding recebe a narração com `fal-ai/sync-lipsync`.\n\n`sync_mode: cut_off` corta o vídeo no tamanho do áudio.",
-        "height": 220,
+        "content": "## Ramo Clone\n\nUm job só: o vídeo base do onboarding recebe a narração com `fal-ai/sync-lipsync`.\n\n### Por que `sync_mode: loop`\n`cut_off` corta o resultado no tamanho do **vídeo** e descarta o áudio que sobra — com base de 15s e roteiro de até 25s, o final da fala (onde mora a chamada para ação) some, sem erro nenhum em lugar algum.\n\n`loop` repete o vídeo base até o áudio terminar. A fala sai inteira, ao custo de um corte visível quando o vídeo reinicia.\n\nBase mais longa = menos repetição. Uma gravação de 30s cobre quase todo roteiro sem dar a volta.",
+        "height": 380,
         "width": 340,
         "color": 5
       },
@@ -347,7 +347,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ video_url: $('Webhook Gerar Video').first().json.body.base_video_url, audio_url: $('Preparar').first().json.audio_url, sync_mode: 'cut_off' }) }}"
+        "jsonBody": "={{ JSON.stringify({ video_url: $('Webhook Gerar Video').first().json.body.base_video_url, audio_url: $('Preparar').first().json.audio_url, sync_mode: 'loop' }) }}"
       },
       "id": "fal-submit-lipsync",
       "name": "Enviar ao fal.ai",

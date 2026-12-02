@@ -62,8 +62,13 @@ cena e duração). Aí o **Switch** olha o `video_type`.
 
 ### Ramo `clone` — um job
 
-`fal-ai/sync-lipsync` recebe o vídeo base de 15s do onboarding e a narração.
-`sync_mode: cut_off` corta o vídeo no tamanho do áudio.
+`fal-ai/sync-lipsync` recebe o vídeo base do onboarding e a narração, com
+`sync_mode: loop`.
+
+> **Não use `cut_off` aqui.** Ele corta o resultado no tamanho do *vídeo* e
+> descarta o áudio que sobra. Com base de 15s e roteiro de até 25s, o final
+> da fala — onde está a chamada para ação — some sem erro nenhum, e só se
+> descobre assistindo. `loop` repete o vídeo base até o áudio acabar.
 
 ### Ramo `broll` — dois jobs em sequência
 
