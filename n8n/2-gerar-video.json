@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## 2. Gerar Vídeo\n\nNarração na ElevenLabs → áudio no Supabase Storage → **dois caminhos**.\n\n- **Clone**: lipsync do vídeo base com a narração (`fal-ai/sync-lipsync`, pago).\n- **B-Roll**: clipe vertical do **Pexels** (grátis) + merge com ffmpeg no próprio servidor do app. Custo zero por vídeo.\n\n### Antes de ativar\n1. Preencha o nó **Config** (6 valores, incluindo a chave do Pexels).\n2. Ative e copie a **Production URL** do webhook.\n3. Cole em `N8N_WEBHOOK_GENERATE_VIDEO` no `.env` do app.\n\n### Tempo\nO app espera no máximo 15s pela resposta, por isso *Responder na hora* devolve 200 antes do trabalho pesado.",
+        "content": "## 2. Gerar Vídeo\n\nNarração na ElevenLabs → áudio no Supabase Storage → **dois caminhos**.\n\n- **Clone**: lipsync do vídeo base com a narração (`fal-ai/sync-lipsync`, pago).\n- **B-Roll**: clipe do **Pixabay** (grátis) + merge e recorte 9:16 com próprio servidor do app. Custo zero por vídeo.\n\n### Antes de ativar\n1. Preencha o nó **Config** (6 valores, incluindo a chave do Pixabay).\n2. Ative e copie a **Production URL** do webhook.\n3. Cole em `N8N_WEBHOOK_GENERATE_VIDEO` no `.env` do app.\n\n### Tempo\nO app espera no máximo 15s pela resposta, por isso *Responder na hora* devolve 200 antes do trabalho pesado.",
         "height": 520,
         "width": 420,
         "color": 4
@@ -78,9 +78,9 @@
               "type": "string"
             },
             {
-              "id": "cfg-pexels-key",
-              "name": "pexels_api_key",
-              "value": "COLE-AQUI-SUA-CHAVE-DO-PEXELS",
+              "id": "cfg-pixabay-key",
+              "name": "pixabay_api_key",
+              "value": "COLE-AQUI-SUA-CHAVE-DO-PIXABAY",
               "type": "string"
             },
             {
@@ -533,8 +533,8 @@
     },
     {
       "parameters": {
-        "content": "## Ramo B-Roll — sem fila e sem custo\n\nAntes era `bytedance/seedance-2.5` gerando a cena: **US$ 8,80 por vídeo** e 11 minutos de fila. No plano Starter, com 10 b-rolls, isso dava US$ 88 de custo para R$ 97 de receita.\n\nAgora:\n1. **Pexels** devolve um clipe vertical real na hora (grátis, 200 req/hora).\n2. **Escolher clipe** pega o mais curto que ainda cobre a narração, em MP4 vertical, evitando 4K.\n3. **Juntar no servidor** chama `/api/render/merge` no próprio app, que roda ffmpeg no container e devolve o MP4 pronto.\n\nNenhum dos dois tem fila, então este ramo não precisa de laço de espera.\n\n⚠️ As diretrizes do Pexels pedem **link visível para o Pexels** em quem usa a API, e crédito ao autor quando possível.",
-        "height": 460,
+        "content": "## Ramo B-Roll — sem fila e sem custo\n\nAntes era `bytedance/seedance-2.5` gerando a cena: **US$ 8,80 por vídeo** e 11 minutos de fila. No plano Starter, com 10 b-rolls, isso dava US$ 88 de custo para R$ 97 de receita.\n\nAgora:\n1. **Pixabay** devolve clipes na hora, de graça (100 req/minuto).\n2. **Escolher clipe** pega o mais curto que ainda cobre a narração e usa a rendição `medium`, evitando o 4K do `large`.\n3. **Juntar no servidor** chama `/api/render/merge` no app, que roda ffmpeg no container e devolve o MP4 pronto.\n\nNenhuma etapa tem fila, então este ramo não precisa de laço de espera.\n\n### Por que não filtramos vertical aqui\nA busca de vídeos do Pixabay não tem parâmetro de orientação, e o acervo é quase todo horizontal. Filtrar por `height > width` devolveria vazio na maioria das buscas. Em vez disso, o ffmpeg recorta qualquer clipe para 720x1280 pelo centro.\n\n⚠️ A licença permite uso comercial e **não exige crédito**, mas proíbe distribuir o clipe *standalone* — juntar com a narração é o que tira o nosso caso dessa proibição.",
+        "height": 520,
         "width": 420,
         "color": 6
       },
@@ -549,20 +549,11 @@
     },
     {
       "parameters": {
-        "url": "=https://api.pexels.com/v1/videos/search?query={{ encodeURIComponent($('Preparar').first().json.cena_busca) }}&orientation=portrait&size=medium&locale=pt-BR&per_page=20",
-        "options": {},
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ $('Config').first().json.pexels_api_key }}"
-            }
-          ]
-        }
+        "url": "=https://pixabay.com/api/videos/?key={{ $('Config').first().json.pixabay_api_key }}&q={{ encodeURIComponent($('Preparar').first().json.cena_busca.slice(0, 100)) }}&lang=pt&video_type=film&safesearch=true&order=popular&per_page=50",
+        "options": {}
       },
-      "id": "pexels-search",
-      "name": "Buscar cena (Pexels)",
+      "id": "pixabay-search",
+      "name": "Buscar cena (Pixabay)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -573,7 +564,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Escolhe o melhor clipe vertical que cobre a duração da narração.\nconst precisa = Number($('Preparar').first().json.cena_duracao) || 10;\nconst videos = $input.first().json.videos || [];\n\n// O mais curto que ainda cobre a narração: menos download, sem sobra.\nconst cobrem = videos\n  .filter((v) => Number(v.duration) >= precisa)\n  .sort((a, b) => a.duration - b.duration);\n\n// Se nenhum cobre, fica o mais longo disponível.\nconst escolhido = cobrem[0] || [...videos].sort((a, b) => b.duration - a.duration)[0];\n\nif (!escolhido) {\n  return [{ json: { clip_url: null, motivo: 'o Pexels nao devolveu nenhum video' } }];\n}\n\n// hls vem sem width/height e com link .m3u8 — o ffmpeg não quer isso aqui.\nconst arquivos = (escolhido.video_files || [])\n  .filter((f) => f.file_type === 'video/mp4' && f.width && f.height);\n\nconst verticais = arquivos.filter((f) => f.height >= f.width);\nconst candidatos = (verticais.length ? verticais : arquivos)\n  .sort((a, b) => b.height - a.height);\n\n// Evita 4K: arquivo enorme, download lento, sem ganho no feed.\nconst arquivo = candidatos.find((f) => f.height <= 1920) || candidatos[0];\n\nreturn [{\n  json: {\n    clip_url: arquivo ? arquivo.link : null,\n    clip_duracao: escolhido.duration,\n    clip_resolucao: arquivo ? `${arquivo.width}x${arquivo.height}` : null,\n    autor: escolhido.user ? escolhido.user.name : null,\n    pagina: escolhido.url || null,\n    motivo: arquivo ? null : 'nenhum arquivo mp4 utilizavel no clipe escolhido',\n  },\n}];"
+        "jsCode": "// Escolhe o clipe e a resolução que vão para o ffmpeg.\nconst precisa = Number($('Preparar').first().json.cena_duracao) || 10;\nconst hits = $input.first().json.hits || [];\n\n// O mais curto que ainda cobre a narração: menos download, sem sobra de vídeo.\nconst cobrem = hits\n  .filter((h) => Number(h.duration) >= precisa)\n  .sort((a, b) => a.duration - b.duration);\n\n// Se nenhum cobre, fica o mais longo disponível — o ffmpeg corta no áudio.\nconst escolhido = cobrem[0] || [...hits].sort((a, b) => b.duration - a.duration)[0];\n\nif (!escolhido) {\n  return [{\n    json: {\n      clip_url: null,\n      motivo: 'o Pixabay nao devolveu nenhum video para esse termo',\n    },\n  }];\n}\n\n// As renditions do Pixabay sao sempre estas quatro. `large` costuma ser 4K:\n// download lento e sem ganho nenhum depois do corte para 720x1280.\nconst rend = escolhido.videos || {};\nlet arquivo = null;\nfor (const nome of ['medium', 'small', 'large', 'tiny']) {\n  const r = rend[nome];\n  if (r && r.url && r.width && r.height) {\n    arquivo = { nome, url: r.url, width: r.width, height: r.height };\n    break;\n  }\n}\n\nreturn [{\n  json: {\n    clip_url: arquivo ? arquivo.url : null,\n    clip_duracao: escolhido.duration,\n    clip_resolucao: arquivo ? `${arquivo.width}x${arquivo.height}` : null,\n    // Guardados para o crédito ao autor, que o app ainda nao exibe.\n    autor: escolhido.user || null,\n    pagina: escolhido.pageURL || null,\n    motivo: arquivo ? null : 'nenhuma rendicao utilizavel no clipe escolhido',\n  },\n}];"
       },
       "id": "escolher-clipe",
       "name": "Escolher clipe",
@@ -831,7 +822,7 @@
         ],
         [
           {
-            "node": "Buscar cena (Pexels)",
+            "node": "Buscar cena (Pixabay)",
             "type": "main",
             "index": 0
           }
@@ -957,7 +948,7 @@
         ]
       ]
     },
-    "Buscar cena (Pexels)": {
+    "Buscar cena (Pixabay)": {
       "main": [
         [
           {

@@ -37,7 +37,7 @@ O segundo workflow se divide em dois caminhos logo depois de gerar a narração,
 | `supabase_service_role_key` | service_role do Supabase (ignora RLS para subir o áudio) |
 | `elevenlabs_api_key` | sua chave da ElevenLabs |
 | `fal_api_key` | sua chave do fal.ai (só o ramo Clone usa) |
-| `pexels_api_key` | chave gratuita do Pexels — pegue em pexels.com/api |
+| `pixabay_api_key` | chave gratuita do Pixabay — aparece em pixabay.com/api/docs/ ao fazer login |
 | `webhook_secret` | o mesmo valor de `N8N_CALLBACK_SECRET` |
 
 O `callback_url` do segundo workflow **não** é configurado aqui: ele vem no corpo
@@ -75,13 +75,30 @@ Custo medido: cerca de **US$ 0,20** por vídeo, com uns 4 minutos de fila.
 
 ### Ramo `broll` — sem fila e sem custo
 
-1. **Pexels** (`GET /v1/videos/search`) devolve clipes verticais na hora, de graça.
+1. **Pixabay** (`GET /api/videos/`) devolve clipes na hora, de graça.
 2. **Escolher clipe** é um nó de código: pega o clipe mais curto que ainda cobre a
-   narração, em MP4 vertical, evitando 4K (arquivo enorme, sem ganho no feed).
+   narração e usa a rendição `medium` (~1920x1080), evitando o `large`, que costuma
+   ser 4K — download lento e sem ganho nenhum depois do recorte.
 3. **Juntar no servidor** chama `POST /api/render/merge` no próprio app, que roda
-   ffmpeg dentro do container, guarda o MP4 no Storage e devolve a URL assinada.
+   ffmpeg dentro do container, recorta para 9:16, guarda o MP4 no Storage e devolve
+   a URL assinada.
 
 Nenhuma das duas etapas tem fila, então este ramo **não precisa de laço de espera**.
+
+#### O recorte para 9:16 é nosso, não do acervo
+
+A busca de vídeos do Pixabay **não tem parâmetro de orientação**, e o acervo é quase
+todo horizontal. Filtrar por `height > width` devolveria vazio na maioria das buscas.
+
+Então o ffmpeg resolve:
+
+```
+-vf scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280
+```
+
+Amplia até cobrir os dois lados e corta o excesso pelo centro. Funciona para clipe
+horizontal e vertical, sem faixa preta. O custo é recodificar o vídeo — alguns
+segundos de CPU por clipe, em vez da cópia direta.
 
 #### Por que não geramos mais a cena com IA
 
@@ -91,7 +108,7 @@ conta não fechava:
 | | Custo por vídeo | Tempo |
 | --- | --- | --- |
 | Seedance (cena gerada) | **US$ 8,80** | ~11 min |
-| Pexels + ffmpeg próprio | **US$ 0** | segundos |
+| Pixabay + ffmpeg próprio | **US$ 0** | segundos |
 
 Com 10 b-rolls no plano Starter de R$ 97, o custo passava de US$ 88. Medido na
 prática, não estimado.
@@ -100,12 +117,28 @@ A troca muda o produto: em vez de uma cena feita sob medida para o tema, é um c
 real escolhido por palavra-chave. Para Reels isso costuma ficar melhor — mas é uma
 decisão de produto, não só de custo.
 
-> **Obrigação do Pexels:** as diretrizes da API pedem um **link visível para o
-> Pexels** em quem a utiliza, e crédito ao autor quando possível. O nó *Escolher
-> clipe* já devolve `autor` e `pagina` justamente para isso. Hoje o app **não exibe**
-> esse crédito — é pendência antes de vender.
+#### O que a licença do Pixabay permite, e o que não
 
-Limites do plano gratuito: 200 requisições por hora, 20.000 por mês.
+Confirmado nos termos:
+
+- **Uso comercial é permitido**, inclusive dentro de produto pago.
+- **Crédito é opcional.** Diferente do Pexels, os termos dizem expressamente que não
+  é preciso creditar o autor nem o Pixabay. O nó *Escolher clipe* devolve `autor` e
+  `pagina` mesmo assim, caso você queira exibir.
+- **Distribuir o clipe "standalone" é proibido** — ou seja, entregar o arquivo em
+  forma original, ou só redimensionado/cortado. Os próprios termos dizem que
+  combinar com áudio, texto ou outros vídeos cria obra nova e sai dessa proibição.
+  Juntar o clipe com a narração é exatamente esse caso.
+- **Cópia em massa ou sistemática é proibida**, e os termos exigem **cache de 24h**
+  das respostas da API.
+
+As duas últimas merecem atenção conforme o produto crescer: um SaaS gerando centenas
+de vídeos por dia baixa muitos clipes. Hoje não há cache implementado — cada geração
+faz uma busca nova. Se o volume subir, o caminho é guardar o resultado da busca por
+termo e, mais adiante, contratar um acervo com licença de distribuição (Storyblocks,
+Artgrid) ou voltar à geração por IA num modelo mais barato.
+
+Limite da API: 100 requisições por minuto, com `X-RateLimit-Remaining` na resposta.
 
 ## A armadilha do fal.ai
 
@@ -147,11 +180,13 @@ Confirmado nas páginas:
 - `fal-ai/sync-lipsync` recebe `video_url`, `audio_url` e `sync_mode`, e devolve
   `{ video: { url } }`. A fila autentica com `Authorization: Key <chave>` e devolve
   `request_id`, `status_url` e `response_url`.
-- Pexels: a URL correta é `https://api.pexels.com/v1/videos/search` — a antiga,
-  sem o `/v1`, está sendo descontinuada. O header é `Authorization` com a chave
-  pura, sem `Bearer`. Aceita `orientation=portrait`, `size`, `locale=pt-BR` e
-  `per_page` até 80. Cada vídeo traz `duration` em segundos inteiros e
-  `video_files[]` com `quality`, `file_type`, `width`, `height` e `link`.
+- Pixabay: `GET https://pixabay.com/api/videos/`, com a chave no query param `key`
+  (não em header). Aceita `q` (máx. 100 caracteres), `lang=pt`, `video_type`,
+  `safesearch`, `order` e `per_page` até 200. **Não tem parâmetro de orientação.**
+  Cada item traz `duration` e `videos` com exatamente quatro rendições nomeadas:
+  `large`, `medium`, `small`, `tiny`, cada uma com `url`, `width`, `height` e `size`.
+- O Pexels foi a primeira escolha, mas **a emissão de novas chaves está pausada**.
+  Se abrirem de novo, vale comparar: o acervo deles tem mais vídeo vertical.
 - As URLs de status e resultado vêm na resposta do submit e **não devem ser
   montadas à mão**: para ids de vários segmentos elas usam só `owner/app`, e uma
   URL montada com o caminho completo responde 405.
@@ -174,21 +209,23 @@ Fora da documentação, medido em execução real:
 - Voz vinda da Voice Library responde 402 no plano gratuito. Voz padrão funciona;
   clonar a própria voz exige plano pago.
 
-**O ramo B-Roll com Pexels nunca foi executado.** O ramo Clone já rodou de ponta a
-ponta. A primeira execução do b-roll merece ser acompanhada em **Executions**, e o
-ponto mais incerto é se o `link` que o Pexels devolve pode ser baixado pelo nosso
-servidor sem autenticação — a documentação não diz, e as URLs têm cara de assinadas.
+**O ramo B-Roll nunca foi executado.** O ramo Clone já rodou de ponta a ponta. A
+primeira execução do b-roll merece ser acompanhada em **Executions**, e há dois
+pontos incertos: se a URL do `cdn.pixabay.com` pode ser baixada pelo nosso servidor
+sem restrição, e se o acervo devolve algo decente para temas de nicho em português.
 
 ## Limitações conhecidas
 
-- **O crédito ao Pexels não é exibido.** As diretrizes da API pedem link visível.
-  O nó *Escolher clipe* já devolve `autor` e `pagina`; falta mostrar no app.
+- **Não há cache das buscas.** Os termos do Pixabay exigem cache de 24h e proíbem
+  cópia sistemática. Com volume baixo passa; com volume alto, vira problema.
 - **O clipe é um só.** Um roteiro de 25s vira um plano único, não uma sequência de
   cortes. Concatenar vários clipes é possível com o mesmo ffmpeg, e agora sem custo
   por chamada — é a evolução natural deste ramo.
 - **A busca depende do tema ser visual.** "Acordo trabalhista" devolve escritório
   genérico; "aperto de mãos fechando acordo" devolve o que se espera. Vale orientar
   isso na interface de `/criar`.
+- **O recorte central pode cortar o assunto.** Um clipe horizontal com o elemento
+  principal na lateral perde esse elemento ao virar 9:16. Não há deteção de assunto.
 - **ffmpeg roda no mesmo container do app.** Para o volume de um MVP tudo bem, mas
   vídeo longo ou muitos pedidos ao mesmo tempo competem com as requisições web. O
   passo seguinte é um container separado só para render.

@@ -19,8 +19,9 @@ import { createAdminClient } from "@/lib/supabase/server";
  * Body:   { video_id, user_id, clip_url, audio_url }
  * Resposta: { video_url }
  *
- * Por que é rápido: o vídeo é copiado sem recodificar (`-c:v copy`). Só o
- * áudio é convertido. Um clipe de 20s leva poucos segundos.
+ * O clipe também é recortado para 9:16. O acervo do Pixabay é quase todo
+ * horizontal e a busca de vídeos dele não tem filtro de orientação — então o
+ * enquadramento vertical é resolvido aqui, não na escolha do clipe.
  */
 
 const TEMPO_LIMITE_DOWNLOAD_MS = 120_000;
@@ -122,8 +123,17 @@ export async function POST(request: NextRequest) {
       "-i", entradaAudio,
       "-map", "0:v:0",
       "-map", "1:a:0",
-      // Sem recodificar o vídeo: rápido e sem perda.
-      "-c:v", "copy",
+      /*
+       * Recorte para 9:16 em 720x1280. `increase` amplia até cobrir os dois
+       * lados e o `crop` tira o excesso pelo centro — funciona tanto para
+       * clipe horizontal quanto vertical, sem deixar faixa preta.
+       */
+      "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280",
+      "-c:v", "libx264",
+      "-preset", "veryfast",
+      "-crf", "23",
+      // Sem isto, alguns players de celular não abrem o arquivo.
+      "-pix_fmt", "yuv420p",
       "-c:a", "aac",
       "-b:a", "192k",
       // Termina junto com o mais curto. Como o clipe é escolhido com duração
