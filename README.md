@@ -229,6 +229,42 @@ build:
 Consequência prática: **mudar qualquer `NEXT_PUBLIC_` exige rebuild**, não basta
 reiniciar o container.
 
+## Deploy por SSH: cuidado com `TRAEFIK_HOST`
+
+`COMPOSE_PROJECT_NAME` e `TRAEFIK_HOST` são injetados **pelo painel** da Hostinger.
+Rodando `docker compose` direto por SSH, eles não existem no ambiente — e os dois
+se comportam de formas diferentes:
+
+- `COMPOSE_PROJECT_NAME` o próprio Compose preenche com o nome da pasta, então passa batido.
+- `TRAEFIK_HOST` fica **vazio**, com um `WARN` no meio do log que é fácil não ver.
+
+O estrago é duplo e silencioso:
+
+```
+traefik.http.routers.studioia.rule=Host(`studioia.`)   → 404 em tudo
+NEXT_PUBLIC_SITE_URL=https://studioia.                 → callback_url quebrado
+```
+
+O primeiro você percebe na hora. O segundo não: o site volta ao ar e só os vídeos
+param de fechar, porque o n8n recebe um `callback_url` inválido. E como é variável
+`NEXT_PUBLIC_`, o valor errado fica **gravado na imagem** — restart não corrige,
+só rebuild.
+
+A prevenção é deixar a variável fixa no `.env` do servidor:
+
+```bash
+echo 'TRAEFIK_HOST=srv2058920.hstgr.cloud' >> /docker/SEU-PROJETO/.env
+```
+
+Sem o prefixo do projeto: o domínio final é montado como
+`${COMPOSE_PROJECT_NAME}.${TRAEFIK_HOST}`.
+
+Depois de qualquer deploy, confira:
+
+```bash
+docker exec SEU-CONTAINER printenv NEXT_PUBLIC_SITE_URL
+```
+
 ## Variáveis a cadastrar no painel
 
 `COMPOSE_PROJECT_NAME` e `TRAEFIK_HOST` a Hostinger injeta sozinha. O resto é seu:
