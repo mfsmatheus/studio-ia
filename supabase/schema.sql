@@ -343,6 +343,11 @@ grant select, insert, update, delete
 
 grant usage, select on all sequences in schema public to service_role;
 
+-- A policy videos_delete_own existe acima, mas policy sem grant nao vale:
+-- o Postgres recusa antes de avaliar o RLS. Sem isto, o botao de apagar do
+-- card responde "permission denied for table videos".
+grant delete on public.videos to authenticated;
+
 alter default privileges in schema public
   grant select, insert, update, delete on tables to service_role;
 

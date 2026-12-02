@@ -43,6 +43,18 @@ alter default privileges in schema public
   grant usage, select on sequences to service_role;
 
 -- ============================================================================
+--  `authenticated` precisa de DELETE em `videos`
+--
+--  A policy `videos_delete_own` existe desde o schema.sql, mas policy sem
+--  grant não vale nada: o Postgres recusa antes de avaliar o RLS. Sem isto,
+--  o botão de apagar do card responde "permission denied for table videos".
+--
+--  Continua seguro: a policy restringe a exclusão às linhas do próprio dono.
+-- ============================================================================
+
+grant delete on public.videos to authenticated;
+
+-- ============================================================================
 --  Nota sobre RLS
 --
 --  `service_role` ignora RLS — é o comportamento esperado e é o que permite
