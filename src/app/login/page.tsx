@@ -54,8 +54,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             Um dia de gravação virou um clique.
           </h1>
           <p className="mt-4 text-[15px] leading-relaxed text-indigo-100">
-            Vídeos verticais com o seu clone digital ou com b-rolls narrados pela sua
-            voz — na sua autoridade, no seu nicho, na velocidade que o feed exige.
+            Vídeos verticais com o seu clone digital ou com cenas reais narradas pela
+            sua voz — na sua autoridade, no seu nicho, na velocidade que o feed exige.
           </p>
 
           <ul className="mt-10 space-y-5">
@@ -97,7 +97,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-muted">
             <Sparkles className="size-3.5 text-brand" aria-hidden />
-            Plano gratuito: 1 vídeo de clone + 2 b-rolls
+            Plano gratuito: 6 créditos, sem cartão
           </p>
         </div>
       </section>

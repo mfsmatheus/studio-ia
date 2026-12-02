@@ -108,6 +108,90 @@ export async function signUpAction(
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Recuperação de senha                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Passo 1: manda o e-mail com o link.
+ *
+ * A resposta é sempre a mesma, com ou sem conta nesse e-mail. Dizer "esse
+ * e-mail não existe" entregaria para qualquer um a lista de quem tem conta
+ * aqui — e o Supabase já responde sucesso nos dois casos, de propósito.
+ */
+export async function requestPasswordResetAction(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+
+  if (!email) return { error: "Informe o e-mail da sua conta." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    // O link cai no /auth/confirm, que troca o token por sessão e só então
+    // manda para a tela da senha nova.
+    redirectTo: `${siteUrl()}/auth/confirm?next=/nova-senha`,
+  });
+
+  if (error) {
+    return {
+      error:
+        error.code === "over_email_send_rate_limit"
+          ? "Muitos pedidos seguidos. Espere alguns minutos e tente de novo."
+          : "Não consegui enviar o e-mail agora. Tente em alguns minutos.",
+    };
+  }
+
+  return {
+    notice: `Se existir uma conta em ${email}, o link de redefinição acabou de sair. Ele vale por uma hora.`,
+  };
+}
+
+/**
+ * Passo 2: grava a senha nova.
+ *
+ * Só roda com sessão — que o link de recuperação criou ao passar pelo
+ * /auth/confirm. Sem ela, o link expirou ou alguém abriu a URL direto.
+ */
+export async function updatePasswordAction(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const password = String(formData.get("password") ?? "");
+  const confirmacao = String(formData.get("password_confirm") ?? "");
+
+  if (password.length < 8) {
+    return { error: "A senha precisa de pelo menos 8 caracteres." };
+  }
+  if (password !== confirmacao) {
+    return { error: "As duas senhas não são iguais." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "O link expirou. Peça um novo na tela de login." };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+
+  if (error) {
+    return {
+      error:
+        error.code === "same_password"
+          ? "Essa já é a sua senha atual. Escolha outra."
+          : error.message,
+    };
+  }
+
+  revalidatePath("/", "layout");
+  redirect("/dashboard");
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Logout                                                                     */
 /* -------------------------------------------------------------------------- */
 

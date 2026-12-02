@@ -4,14 +4,20 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * Destino do link de confirmação de e-mail do Supabase.
- * Troca o token_hash por uma sessão e manda o usuário para o onboarding.
+ * Destino dos links que o Supabase manda por e-mail.
+ *
+ * Troca o token_hash por uma sessão e segue para onde o link pedir:
+ * confirmação de cadastro cai no onboarding, recuperação de senha cai na
+ * tela da senha nova. O `type=recovery` tem destino próprio mesmo sem
+ * `next`, porque o template de e-mail do Supabase pode ser editado no
+ * painel e sair sem o parâmetro.
  */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
-  const next = searchParams.get("next") ?? "/onboarding";
+  const padrao = type === "recovery" ? "/nova-senha" : "/onboarding";
+  const next = searchParams.get("next") ?? padrao;
 
   if (!tokenHash || !type) {
     return NextResponse.redirect(`${origin}/login?erro=link-invalido`);
@@ -24,5 +30,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/login?erro=link-expirado`);
   }
 
-  return NextResponse.redirect(`${origin}${next.startsWith("/") ? next : "/onboarding"}`);
+  // `//evil.com` também começa com "/": sem a segunda checagem o link do
+  // e-mail viraria um redirecionamento aberto para fora do site.
+  const destino = next.startsWith("/") && !next.startsWith("//") ? next : padrao;
+
+  return NextResponse.redirect(`${origin}${destino}`);
 }

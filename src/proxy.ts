@@ -9,7 +9,18 @@ import { NextResponse, type NextRequest } from "next/server";
  *  2. barrar rotas privadas para quem não está logado.
  */
 
-const PRIVATE_PREFIXES = ["/dashboard", "/onboarding", "/criar", "/planos"];
+/*
+ * "/nova-senha" entra aqui porque o link de recuperação cria sessão antes de
+ * chegar nela: sem sessão, a pessoa abriu a URL na mão ou o link expirou, e
+ * o lugar dela é a tela de login pedindo outro.
+ */
+const PRIVATE_PREFIXES = [
+  "/dashboard",
+  "/onboarding",
+  "/criar",
+  "/planos",
+  "/nova-senha",
+];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

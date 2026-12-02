@@ -45,6 +45,29 @@ de RLS, e em **Storage** que o bucket `avatars` existe e está **privado**.
 - Em **URL Configuration**: `Site URL` = a URL do app; em `Redirect URLs` adicione
   `http://localhost:3000/auth/confirm` e a mesma rota no domínio de produção.
 
+#### Templates de e-mail — obrigatório para a recuperação de senha
+
+Em **Authentication → Email Templates**, o template **Reset Password** vem de fábrica
+com `{{ .ConfirmationURL }}`. Esse link passa pelo endpoint do Supabase e devolve a
+sessão no *fragmento* da URL (`#access_token=…`), que o servidor nunca enxerga — com
+`@supabase/ssr` ele não funciona. Troque o corpo por:
+
+```html
+<p>Recebemos um pedido para redefinir a sua senha.</p>
+<p>
+  <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery">
+    Definir nova senha
+  </a>
+</p>
+<p>O link vale por uma hora. Se não foi você, ignore este e-mail.</p>
+```
+
+O mesmo vale para **Confirm signup**, com `type=signup`. O que importa é sair
+`token_hash` + `type`: é isso que `/auth/confirm` troca por sessão com `verifyOtp`.
+
+Sem essa troca, o botão "Esqueci minha senha" envia o e-mail normalmente, mas o link
+cai no login com `?erro=link-invalido`.
+
 ### 3. Project Settings → API
 Copie para o `.env.local`:
 - `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`
