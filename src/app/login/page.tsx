@@ -1,10 +1,21 @@
 import type { Metadata } from "next";
 import { Clock3, Mic, Sparkles, Wand2 } from "lucide-react";
 
-import { Card, Logo } from "@/components/ui";
+import { Alert, Card, Logo } from "@/components/ui";
 import { AuthForm } from "./auth-form";
 
 export const metadata: Metadata = { title: "Entrar" };
+
+/*
+ * Os erros que o /auth/confirm manda para cá. Sem isso a pessoa clica num
+ * link vencido, cai no login e não vê explicação nenhuma.
+ */
+const ERROS: Record<string, string> = {
+  "link-invalido":
+    "Esse link está incompleto. Peça outro abaixo e abra direto do e-mail.",
+  "link-expirado":
+    "Esse link já foi usado ou passou de uma hora. Peça outro abaixo.",
+};
 
 const HIGHLIGHTS = [
   {
@@ -28,6 +39,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const params = await searchParams;
   const rawNext = params?.next;
   const next = typeof rawNext === "string" && rawNext.startsWith("/") ? rawNext : "/dashboard";
+
+  const rawErro = params?.erro;
+  const erro = typeof rawErro === "string" ? ERROS[rawErro] : undefined;
 
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
@@ -90,6 +104,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
               Entre para gerar vídeos verticais em minutos, sem montar estúdio.
             </p>
           </div>
+
+          {erro && (
+            <div className="mb-4">
+              <Alert tone="warn">{erro}</Alert>
+            </div>
+          )}
 
           <Card className="p-6 sm:p-7">
             <AuthForm next={next} />
