@@ -45,6 +45,13 @@ export type Icone = {
   desenho: string;
 };
 
+/*
+ * Sobre os termos: "entrega" saiu do caminhão. Em português de negócio
+ * ela quase nunca é um pacote — entrega-se a declaração, o relatório, a
+ * chave do imóvel. Um roteiro que dizia "todo MEI que não entrega a
+ * DASN" ganhava um caminhão de mudança. Ficaram os termos que só querem
+ * dizer logística: frete, transporte, envio, encomenda, transportadora.
+ */
 export const ICONES: Icone[] = [
   {
     chave: "smile",
@@ -396,7 +403,7 @@ export const ICONES: Icone[] = [
   },
   {
     chave: "truck",
-    termos: ["entrega","frete","transporte","envio"],
+    termos: ["frete","transporte","envio","encomenda","transportadora"],
     desenho:
       "<path class=\"traco\" pathLength=\"100\" d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\" /> <path class=\"traco\" pathLength=\"100\" d=\"M15 18H9\" /> <path class=\"traco\" pathLength=\"100\" d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\" /> <circle class=\"traco\" pathLength=\"100\" cx=\"17\" cy=\"18\" r=\"2\" /> <circle class=\"traco\" pathLength=\"100\" cx=\"7\" cy=\"18\" r=\"2\" />",
   },

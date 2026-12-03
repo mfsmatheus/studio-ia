@@ -82,7 +82,7 @@ const MAPA = [
   ["calendar", ["agenda", "agendar", "agende", "marcar", "marque", "marcac", "data", "semana", "compromisso"]],
   ["clock", ["hora", "horario", "minuto", "demora", "rapido", "espera", "prazo"]],
   ["map-pin", ["local", "endereco", "cidade", "regiao", "bairro", "onde"]],
-  ["truck", ["entrega", "frete", "transporte", "envio"]],
+  ["truck", ["frete", "transporte", "envio", "encomenda", "transportadora"]],
   ["shopping-cart", ["compra", "comprar", "carrinho", "pedido"]],
   ["store", ["loja", "comercio", "venda", "vender", "vendedor"]],
   ["lightbulb", ["ideia", "dica", "solucao", "sacada", "descobr", "segredo"]],
