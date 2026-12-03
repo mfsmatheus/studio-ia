@@ -38,15 +38,34 @@ export type DadosMotivo = {
 };
 
 /*
- * Área do motivo. Fica na banda de baixo, mas recuada à esquerda: abaixo
- * de y=840 o trilho de botões do TikTok come a direita a partir de x=780.
- * Desenhar centralizado no quadro colocaria metade da figura debaixo dos
- * botões de curtir e comentar.
+ * O espaço de desenho dos motivos. São coordenadas do viewBox, não pixels
+ * do quadro: cada motivo desenha aqui dentro e a composição decide de que
+ * tamanho isso aparece. Manter os dois separados é o que permitiu crescer
+ * a figura sem reescrever motivo nenhum.
  */
-export const MOTIVO_X = 120;
 export const MOTIVO_LARGURA = 660;
-export const MOTIVO_TOPO = 880;
 export const MOTIVO_ALTURA = 420;
+
+/*
+ * E aqui o retângulo que ela ocupa no quadro de 1080×1920.
+ *
+ * Antes era 660×420 em x=120 — do tamanho do viewBox, e recuado à
+ * esquerda para fugir do trilho de botões do TikTok, que a partir de
+ * x=780 come a direita da banda y=840..1260. O preço era alto: a figura
+ * ficava 90px fora do eixo do texto, que é centralizado, e o quadro
+ * inteiro parecia torto. Pior, ela sobrava pequena — 13% da área do
+ * vídeo, boiando num terço inferior preto.
+ *
+ * Agora ela é centralizada de verdade e desce: 840×535 a partir de
+ * y=960. O canto superior direito (x>780 até y=1260) ainda cai sob o
+ * trilho, mas ali é margem do desenho, não conteúdo — os motivos
+ * desenham com folga nas bordas. Em troca, a figura dobra de área e
+ * fecha o vão entre o texto e o horizonte.
+ */
+export const MOTIVO_CAIXA_LARGURA = 840;
+export const MOTIVO_CAIXA_ALTURA = 535;
+export const MOTIVO_X = (1080 - MOTIVO_CAIXA_LARGURA) / 2;
+export const MOTIVO_TOPO = 960;
 
 const DESTAQUE = "#FFB547";
 const CLARO = "#F4F1EA";
@@ -192,13 +211,21 @@ const barras: Motivo = {
     const largura = (MOTIVO_LARGURA - vao * (quantas - 1)) / quantas;
 
     return Array.from({ length: quantas }, (_, i) => {
-      const altura = MOTIVO_ALTURA * (0.26 + i * 0.17);
       const x = i * (largura + vao);
-      const y = MOTIVO_ALTURA - altura;
       const forte = i === quantas - 1;
-      return `<rect id="${p}r${i}" x="${n(x)}" y="${n(y)}" width="${n(largura)}" height="${n(
-        altura,
-      )}" rx="12" fill="${forte ? DESTAQUE : CLARO}" opacity="${forte ? 1 : 0.22}" />`;
+
+      /*
+       * A barra nasce deitada no chão — altura 0, encostada na base — e é
+       * o tween que a levanta. Guardar a altura final aqui, como era
+       * antes, fazia as cinco barras aparecerem inteiras nos 0,2s entre o
+       * começo da cena e o começo do tween, e só então desabarem para
+       * crescer de novo. A altura de cada uma está no tween.
+       */
+      return `<rect id="${p}r${i}" x="${n(x)}" y="${n(MOTIVO_ALTURA)}" width="${n(
+        largura,
+      )}" height="0" rx="12" fill="${forte ? DESTAQUE : CLARO}" opacity="${
+        forte ? 1 : 0.22
+      }" />`;
     }).join("\n          ");
   },
 
@@ -207,9 +234,25 @@ const barras: Motivo = {
     const janela = Math.min(duracao * 0.6, 1.8);
 
     return Array.from({ length: quantas }, (_, i) => {
-      // transformOrigin em porcentagem: em px o SVG lê da caixa do próprio
-      // elemento e a barra cresce do lugar errado.
-      return `  tl.fromTo("#${p}r${i}", { scaleY: 0 }, { scaleY: 1, duration: 0.42, ease: "power3.out", transformOrigin: "50% 100%", immediateRender: false }, ${(
+      const altura = MOTIVO_ALTURA * (0.26 + i * 0.17);
+      const y = MOTIVO_ALTURA - altura;
+
+      /*
+       * `attr`, não `scaleY`. O scaleY com transformOrigin em porcentagem
+       * jogava a barra inteira para cima da própria altura — o gráfico
+       * subia por cima do texto. É a mesma armadilha das bolinhas da
+       * proporção, e ela só ficou visível quando a caixa do motivo deixou
+       * de ser 1:1 com o viewBox: enquanto 660×420 de desenho ocupavam
+       * 660×420 de tela, o erro de unidade dava zero.
+       *
+       * Mexer em y e height não envolve transform nenhum: a barra cresce
+       * do chão para cima porque a base fica parada em MOTIVO_ALTURA.
+       */
+      return `  tl.fromTo("#${p}r${i}", { attr: { y: ${n(MOTIVO_ALTURA)}, height: 0 } }, { attr: { y: ${n(
+        y,
+      )}, height: ${n(
+        altura,
+      )} }, duration: 0.42, ease: "power3.out", immediateRender: false }, ${(
         inicio + 0.2 + (i * janela) / quantas
       ).toFixed(3)});`;
     }).join("\n");
@@ -287,11 +330,19 @@ const etapas: Motivo = {
  * opacidade, simplesmente não aparecia. A onda abre até 1,55× o raio
  * para não estourar a altura da área do motivo.
  */
-const RAIO_ALERTA = 128;
-const ABERTURA_ONDA = 1.55;
+/*
+ * O teto dos dois números juntos é a meia-altura da área do motivo, 210:
+ * é até onde a onda pode abrir sem ser cortada. Antes o raio era 128 com
+ * a onda a 1,55× (198), e sobrava folga de ar e faltava disco — do lado
+ * de uma cena com ícone solto de 360 de lado, o alerta parecia a figura
+ * pequena da série. Com a onda abrindo menos, o disco cresce 23% e o
+ * conjunto continua cabendo: 158 × 1,32 = 208,6.
+ */
+const RAIO_ALERTA = 158;
+const ABERTURA_ONDA = 1.32;
 
 /** Lado do ícone de assunto quando ele vai para dentro do disco. */
-const LADO_ALERTA = 138;
+const LADO_ALERTA = 180;
 
 const alerta: Motivo = {
   id: "alerta",
@@ -316,7 +367,7 @@ const alerta: Motivo = {
         )}</g>`
       : `<path id="${p}sinal" d="M ${n(cx)} ${n(cy - 64)} L ${n(cx)} ${n(
           cy + 11,
-        )}" stroke="${DESTAQUE}" stroke-width="17" stroke-linecap="round" />
+        )}" stroke="${DESTAQUE}" stroke-width="17" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
           <circle id="${p}ponto" cx="${n(cx)}" cy="${n(cy + 56)}" r="11" fill="${DESTAQUE}" />`;
 
     return `<circle id="${p}onda2" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
@@ -347,7 +398,9 @@ const alerta: Motivo = {
       linhas.push(desenharTraco(`#${p}assunto`, inicio + 0.2, duracao));
     } else {
       linhas.push(
-        `  tl.fromTo("#${p}sinal", { scaleY: 0, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 0.3, ease: "power3.out", transformOrigin: "50% 0%", immediateRender: false }, ${(
+        // Traço que se desenha de cima para baixo, não scaleY: escala com
+        // origem em porcentagem sobre SVG desloca o elemento.
+        `  tl.fromTo("#${p}sinal", { strokeDashoffset: 100, opacity: 0 }, { strokeDashoffset: 0, opacity: 1, duration: 0.3, ease: "power3.out", immediateRender: false }, ${(
           inicio + 0.18
         ).toFixed(3)});`,
         `  tl.fromTo("#${p}ponto", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none", immediateRender: false }, ${(
@@ -406,7 +459,9 @@ const comparacao: Motivo = {
           )}" rx="20" fill="${DESTAQUE}" fill-opacity="0.18" stroke="${DESTAQUE}" stroke-width="4" />
           <path id="${p}seta" d="M ${n(largura + 10)} ${n(MOTIVO_ALTURA / 2)} L ${n(
             largura + 44,
-          )} ${n(MOTIVO_ALTURA / 2)}" stroke="${DESTAQUE}" stroke-width="6" stroke-linecap="round" />`;
+          )} ${n(
+            MOTIVO_ALTURA / 2,
+          )}" stroke="${DESTAQUE}" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />`;
   },
 
   tweens: (p, inicio) =>
@@ -414,7 +469,8 @@ const comparacao: Motivo = {
       `  tl.fromTo("#${p}esq", { opacity: 0, x: -24 }, { opacity: 0.3, x: 0, duration: 0.4, ease: "power2.out", immediateRender: false }, ${inicio.toFixed(
         3,
       )});`,
-      `  tl.fromTo("#${p}seta", { opacity: 0, scaleX: 0 }, { opacity: 1, scaleX: 1, duration: 0.3, ease: "power2.out", transformOrigin: "0% 50%", immediateRender: false }, ${(
+      // Mesma razão das barras e do "!": traço que se desenha, sem escala.
+      `  tl.fromTo("#${p}seta", { opacity: 0, strokeDashoffset: 100 }, { opacity: 1, strokeDashoffset: 0, duration: 0.3, ease: "power2.out", immediateRender: false }, ${(
         inicio + 0.35
       ).toFixed(3)});`,
       `  tl.fromTo("#${p}dir", { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.42, ease: "back.out(1.4)", immediateRender: false }, ${(
@@ -553,22 +609,41 @@ function iconeDoTexto(texto: string): Icone | null {
   const palavras = texto.split(/[^a-z0-9]+/).filter(Boolean);
 
   let melhor: Icone | null = null;
+  let melhorNivel = -1;
   let tamanho = 0;
 
   for (const icone of ICONES) {
     for (const termo of icone.termos) {
-      if (termo.length <= tamanho) continue;
-
-      const casa = termo.includes(" ")
+      const exato = termo.includes(" ")
         ? texto.includes(termo)
-        : palavras.some((palavra) =>
-            termo.length < MINIMO_RADICAL
-              ? palavra === termo
-              : palavra.startsWith(termo) && palavra.length - termo.length <= MAXIMA_FLEXAO,
-          );
+        : palavras.includes(termo);
 
-      if (casa) {
+      const flexionado =
+        !exato &&
+        !termo.includes(" ") &&
+        termo.length >= MINIMO_RADICAL &&
+        palavras.some(
+          (palavra) =>
+            palavra.startsWith(termo) && palavra.length - termo.length <= MAXIMA_FLEXAO,
+        );
+
+      if (!exato && !flexionado) continue;
+
+      /*
+       * Palavra inteira ganha de radical, mesmo sendo mais curta — e é por
+       * isso que o desempate tem dois níveis em vez de só o comprimento.
+       *
+       * "Peça o índice por escrito antes de entregar a CHAVE" virava um
+       * caminhão de entrega: "entrega" (7 letras) casava flexionado com
+       * "entregar" e passava na frente de "chave" (5), que estava escrito
+       * ali, exatamente assim. Acertar a palavra inteira é evidência mais
+       * forte do que acertar o começo dela.
+       */
+      const nivel = exato ? 1 : 0;
+
+      if (nivel > melhorNivel || (nivel === melhorNivel && termo.length > tamanho)) {
         melhor = icone;
+        melhorNivel = nivel;
         tamanho = termo.length;
       }
     }
@@ -594,11 +669,32 @@ function normalizar(texto: string): string {
 const UNIDADES_DE_TEMPO =
   /\b(\d+)\s*(segundos?|minutos?|horas?|dias?|semanas?|mes|meses|anos?)\b/;
 
+/*
+ * Os gatilhos são RADICAIS, não palavras inteiras. Em português a mesma
+ * ideia aparece flexionada de seis jeitos — "sobe", "subiu", "subir",
+ * "subindo" — e a lista de palavras exatas vivia perdendo. "O reajuste
+ * pode SUBIR acima da sua renda" caía fora de `barras` porque só "sobe" e
+ * "subiu" estavam escritos, e a cena terminava com um ícone de moedas: um
+ * desenho sobre dinheiro, onde a frase falava de algo crescendo.
+ *
+ * `antes` e `depois` sozinhos saíram de `comparacao`. Eles quase nunca
+ * comparam: em "peça o índice por escrito ANTES de entregar a chave" a
+ * palavra é preposição de tempo, e a cena ganhava dois retângulos vazios
+ * lado a lado — a forma de uma comparação que a frase não faz. Comparar
+ * exige os dois lados ditos: "antes e depois", "em vez de", "melhor que".
+ *
+ * `cai` fica preso entre limites de palavra de propósito: solto como
+ * radical ele casaria com "caixa", e uma frase sobre a caixa do condomínio
+ * viraria um gráfico de barras despencando.
+ */
 const PALAVRAS = {
-  barras: /\b(dobra|dobrar|triplica|aumenta|aumento|cresce|crescimento|sobe|subiu|cai|caiu|queda|reduz|reducao|diminui|economiza|multiplica)\b/,
+  barras:
+    /\b(dobr\w*|tripl\w*|aument\w*|cresc\w*|subi\w*|sobe\w*|multiplic\w*|cai\b|caiu\b|cair\w*|caind\w*|qued\w*|reduz\w*|reduc\w*|diminu\w*|economiz\w*|encolh\w*)/,
   etapas: /\b(primeiro|segundo|terceiro|passo|etapa|fase|em seguida|depois disso|por ultimo|comeca com)\b/,
-  comparacao: /\b(antes e depois|antes|depois|em vez de|ao inves|diferenca|comparad|melhor que|pior que|enquanto)\b/,
-  alerta: /\b(nao e|nao sao|nunca|cuidado|risco|perigo|perigoso|erro|problema|evite|atencao|sinal de|alerta|grave|piora|pare de)\b/,
+  comparacao:
+    /\b(antes e depois|em vez de|ao inves|diferenc\w*|comparad\w*|melhor que|pior que|enquanto)\b/,
+  alerta:
+    /\b(nao e|nao sao|nunca|cuidado|risco|perig\w*|erro|problema|evite|atencao|sinal de|alerta|grave|piora|pare de)\b/,
 };
 
 /** "7 em cada 10", "70%", "7 de cada 10" → parte e todo. */

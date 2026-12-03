@@ -13,6 +13,8 @@
 import {
   motivoDaCena,
   MOTIVO_ALTURA,
+  MOTIVO_CAIXA_ALTURA,
+  MOTIVO_CAIXA_LARGURA,
   MOTIVO_LARGURA,
   MOTIVO_TOPO,
   MOTIVO_X,
@@ -194,6 +196,27 @@ function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
     // As palavras já faladas no frame 0 ficam no lugar, pelo mesmo motivo.
     if (abertura && quando <= 0.08) return;
 
+    /*
+     * A espera apagada, antes de a palavra ser dita.
+     *
+     * Sem ela o efeito saía invertido: `immediateRender: false` segura o
+     * estado inicial do fromTo até a hora de ele rodar, então a palavra
+     * ficava ACESA desde o começo da cena, piscava para 0,28 no instante
+     * exato em que era falada e voltava. O quadro mostrava uma frase
+     * inteira branca com uma palavra cinza no meio — parecia defeito de
+     * render, e era o oposto do que o efeito queria dizer.
+     *
+     * `to` de valor constante, não `set`, pelo motivo de sempre: o set de
+     * duração zero não é reaplicado quando a cauda do filme é redesenhada.
+     * A espera termina onde o fromTo começa, sem sobreposição.
+     */
+    const espera = quando - cena.inicio;
+    if (espera > 0.02) {
+      linhas.push(
+        `  tl.to("#c${indice}p${i}", { opacity: 0.28, y: 10, duration: ${espera.toFixed(3)} }, ${inicio});`,
+      );
+    }
+
     linhas.push(
       `  tl.fromTo("#c${indice}p${i}", { opacity: 0.28, y: 10 }, { opacity: 1, y: 0, duration: 0.22, ease: "power2.out", immediateRender: false }, ${quando.toFixed(3)});`,
     );
@@ -289,7 +312,14 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         inset: 0;
         background:
           radial-gradient(900px 900px at 50% 18%, rgba(255, 181, 71, 0.16), transparent 70%),
-          radial-gradient(820px 820px at 18% 86%, rgba(255, 181, 71, 0.10), transparent 72%),
+          /*
+           * Este é novo e fica atrás da figura, centrado em y≈1230. A luz
+           * de antes vinha do canto esquerdo e deixava o meio do quadro —
+           * justamente onde o desenho mora — mais escuro que o topo e que
+           * o rodapé. O desenho parecia recortado e colado.
+           */
+          radial-gradient(760px 760px at 50% 64%, rgba(255, 181, 71, 0.11), transparent 70%),
+          radial-gradient(820px 820px at 16% 92%, rgba(255, 181, 71, 0.08), transparent 72%),
           var(--fundo);
       }
       /*
@@ -303,7 +333,12 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         position: absolute;
         left: -520px;
         right: -520px;
-        bottom: -780px;
+        /*
+         * -1040 põe a linha do horizonte em y≈1580. Em -780 ela ficava em
+         * 1320 e cortava a figura ao meio, agora que a figura desceu e vai
+         * até 1495. O horizonte tem que passar por baixo dela, não através.
+         */
+        bottom: -1040px;
         height: 1380px;
         border-radius: 50% 50% 0 0 / 40% 40% 0 0;
         /*
@@ -350,12 +385,17 @@ export function gerarComposicao(entrada: EntradaMotion): string {
        * trilho de botões do TikTok come o quadro a partir de x=780.
        * Centralizar jogaria metade da figura debaixo dos botões.
        */
+      /*
+       * O viewBox continua 660×420 e a caixa é maior: é isso que amplia o
+       * desenho sem tocar em motivo nenhum. Se os dois crescessem juntos,
+       * a figura só ganharia margem.
+       */
       .cena-motivo {
         position: absolute;
         left: ${MOTIVO_X}px;
         top: ${MOTIVO_TOPO}px;
-        width: ${MOTIVO_LARGURA}px;
-        height: ${MOTIVO_ALTURA}px;
+        width: ${MOTIVO_CAIXA_LARGURA}px;
+        height: ${MOTIVO_CAIXA_ALTURA}px;
         overflow: visible;
       }
       .frase {

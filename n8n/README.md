@@ -197,10 +197,26 @@ Não confirmado nas páginas lidas, anotado aqui por honestidade:
   `/v1/voices/add`. É o header padrão da API da ElevenLabs e deve valer para os dois.
 - A URL crua `https://queue.fal.run/fal-ai/sync-lipsync` segue a regra documentada
   (`queue.fal.run/<owner>/<app>`), mas os exemplos da doc usam outro modelo.
-- Se `eleven_multilingual_v2` continua sendo a melhor escolha para português do
-  Brasil. É o default da API hoje; vale comparar com os modelos de `GET /v1/models`.
+- Como `stability` e `style` se comportam no `eleven_v4`. A doc descreve os campos
+  em geral (`stability` 0.5 por padrão, `style` 0 e "exagero de personalidade"),
+  mas não diz quais modelos aceitam cada um, nem se o v4 usa valores discretos.
+  Os números abaixo saíram de leitura da doc e precisam de prova de ouvido.
 
 Fora da documentação, medido em execução real:
+
+- **A narração usa `eleven_v4`** (03/12/2026), não mais o `eleven_multilingual_v2`.
+  A doc de modelos chama o v4 de "o mais rico em emoção" e o recomenda junto com o
+  v2 para narração; a página de controles diz que ele é "um upgrade líquido sobre o
+  v3" e que "a maioria dos usuários deve achar o v4 a melhor escolha". A troca foi
+  feita porque a voz saía plana — o v2 é o modelo que prioriza manter o timbre
+  igual por duas horas de narração, e esse não é o problema de um reel de 30s.
+- Junto com o modelo mudaram os `voice_settings`: `stability` de 0.5 para 0.4
+  (valor menor abre a faixa emocional), `style` de 0 para 0.35 (ênfase) e `speed`
+  1.05, que antes nem era enviado. O `speed` vai de 0.7 a 1.2 e a doc avisa que
+  extremos custam qualidade.
+- O clone do usuário é IVC (instant voice clone). A doc avisa que **clones
+  profissionais (PVC) não estão otimizados para o v3** e recomenda o v4 para eles;
+  sobre IVC no v4 ela não diz nada. Se o timbre piorar, é aqui que se olha.
 
 - `lipsync-1.8.0` e `lipsync-1.7.1` **não existem mais**; a API responde 422 pedindo
   `lipsync-1.9.0-beta`, que é o default. Não há escolha de modelo a fazer.
