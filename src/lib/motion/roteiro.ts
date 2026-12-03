@@ -48,6 +48,13 @@ const LIGACOES = new Set([
   "com", "sem", "sob", "sobre", "entre", "e", "ou", "que", "se",
   "seu", "sua", "seus", "suas", "meu", "minha", "esse", "essa",
   "este", "esta", "aquele", "aquela", "mais", "muito", "cada",
+  /*
+   * Com acento mesmo: a comparação aqui é feita no texto original, não
+   * no normalizado. Num roteiro que dizia "...sem ler a cláusula de
+   * reajuste é erro caro", a cena terminava em "é" e a seguinte abria
+   * com "erro caro." — lê como legenda quebrada no meio do pensamento.
+   */
+  "é", "mas", "porque", "quando", "como", "até", "já", "nem", "não",
 ]);
 
 /**
@@ -127,12 +134,29 @@ export function cenasDasPalavras(palavras: Palavra[], duracao: number): Cena[] {
         // no fim de uma tela e o substantivo na outra.
         LIGACOES.has(palavra.texto.toLowerCase()));
 
+    /*
+     * Cheio não basta para cortar: tem que ser num lugar onde a frase
+     * respira. Cortar no décimo segundo dado o que der produzia telas
+     * como "...sem ler a cláusula de reajuste é erro" seguida de "caro.
+     * O reajuste anual..." — o pensamento partido no meio.
+     *
+     * Então, quando a cena enche, o corte espera a próxima vírgula ou
+     * ponto. O teto de transbordo existe para uma frase longa sem
+     * pontuação nenhuma não virar uma cena de vinte palavras.
+     */
+    const paradaNatural = fechaFrase(palavra.texto) || /[,;:—]$/.test(palavra.texto);
+
+    const cheio =
+      bloco.length >= MAX_PALAVRAS_POR_CENA || duracaoDoBloco >= MAX_SEGUNDOS_POR_CENA;
+
+    const transbordou =
+      bloco.length >= MAX_PALAVRAS_POR_CENA + 5 ||
+      duracaoDoBloco >= MAX_SEGUNDOS_POR_CENA + 1.5;
+
     const cortar =
       !proxima ||
       (!numeroPendurado &&
-        (fechaFrase(palavra.texto) ||
-          bloco.length >= MAX_PALAVRAS_POR_CENA ||
-          duracaoDoBloco >= MAX_SEGUNDOS_POR_CENA) &&
+        (fechaFrase(palavra.texto) || (cheio && paradaNatural) || transbordou) &&
         duracaoDoBloco >= MIN_SEGUNDOS_POR_CENA);
 
     if (cortar) fecharBloco(fim);

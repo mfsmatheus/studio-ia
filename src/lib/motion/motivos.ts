@@ -291,7 +291,7 @@ const RAIO_ALERTA = 128;
 const ABERTURA_ONDA = 1.55;
 
 /** Lado do ícone de assunto quando ele vai para dentro do disco. */
-const LADO_ALERTA = 150;
+const LADO_ALERTA = 138;
 
 const alerta: Motivo = {
   id: "alerta",
@@ -394,9 +394,16 @@ const comparacao: Motivo = {
     return `<rect id="${p}esq" x="0" y="${n(y)}" width="${n(largura)}" height="${n(
       altura,
     )}" rx="20" fill="none" stroke="${CLARO}" stroke-width="4" opacity="0.3" />
+          <!--
+            fill-opacity, não opacity: o tween de entrada leva o opacity do
+            elemento a 1, e com o preenchimento preso nele o retângulo
+            terminava como um bloco laranja maciço no meio do quadro. A
+            transparência do preenchimento tem que viver fora do que é
+            animado.
+          -->
           <rect id="${p}dir" x="${n(largura + 56)}" y="${n(y)}" width="${n(largura)}" height="${n(
             altura,
-          )}" rx="20" fill="${DESTAQUE}" opacity="0.18" stroke="${DESTAQUE}" stroke-width="4" />
+          )}" rx="20" fill="${DESTAQUE}" fill-opacity="0.18" stroke="${DESTAQUE}" stroke-width="4" />
           <path id="${p}seta" d="M ${n(largura + 10)} ${n(MOTIVO_ALTURA / 2)} L ${n(
             largura + 44,
           )} ${n(MOTIVO_ALTURA / 2)}" stroke="${DESTAQUE}" stroke-width="6" stroke-linecap="round" />`;
