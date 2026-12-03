@@ -10,6 +10,14 @@
  * no Studio: ninguém abre estes arquivos à mão.
  */
 
+import {
+  motivoDaCena,
+  MOTIVO_ALTURA,
+  MOTIVO_LARGURA,
+  MOTIVO_TOPO,
+  MOTIVO_X,
+} from "./motivos";
+
 /** Uma palavra e o segundo em que ela é falada. */
 export type Palavra = { texto: string; inicio: number };
 
@@ -50,15 +58,6 @@ const ALTURA = 1920;
 const FAIXA_TOPO = 240;
 const FAIXA_BASE = 840;
 const MARGEM_LATERAL = 200;
-
-/*
- * O terço de baixo não leva texto, mas também não fica vazio: vídeo
- * vertical com metade do quadro morta parece corte mal feito, e a UI do
- * app cobrindo aquilo não é desculpa. Vai uma barra de níveis ali.
- */
-const ONDA_TOPO = 900;
-const ONDA_ALTURA = 320;
-const ONDA_BARRAS = 18;
 
 /*
  * Uma cena não pode terminar junto com o fim do áudio: o runtime devolve a
@@ -102,39 +101,6 @@ function corpoDaFrase(palavras: Palavra[]): number {
   return 46;
 }
 
-/*
- * A barra de níveis. As alturas saem de uma fórmula fixa, calculada aqui
- * na geração e gravada no HTML como número: nada de Math.random em tempo
- * de execução, senão cada frame do render sairia diferente do anterior.
- */
-function alturaDaBarra(barra: number, passo: number): number {
-  const onda =
-    Math.sin(barra * 0.7 + passo * 1.3) * 0.34 +
-    Math.sin(barra * 1.9 - passo * 0.8) * 0.2 +
-    Math.sin(passo * 2.1) * 0.12;
-  return Number(Math.min(Math.max(0.5 + onda, 0.12), 1).toFixed(3));
-}
-
-function marcacaoDaOnda(): string {
-  const barras = Array.from(
-    { length: ONDA_BARRAS },
-    (_, i) => `<div class="onda-barra" id="onda${i}"></div>`,
-  ).join("\n        ");
-
-  return `      <div class="clip" id="onda" data-start="0" data-duration="DURACAO_TOTAL" data-track-kind="graphics">
-        ${barras}
-      </div>`;
-}
-
-function tweensDaOnda(total: number): string {
-  const PASSOS = 8;
-
-  return Array.from({ length: ONDA_BARRAS }, (_, i) => {
-    const quadros = Array.from({ length: PASSOS }, (_, p) => alturaDaBarra(i, p));
-    return `  tl.to("#onda${i}", { keyframes: { scaleY: [${quadros.join(", ")}], ease: "sine.inOut" }, duration: ${total.toFixed(3)} }, 0);`;
-  }).join("\n");
-}
-
 function marcacaoDaCena(cena: Cena, indice: number): string {
   const corpo = corpoDaFrase(cena.palavras);
 
@@ -145,6 +111,8 @@ function marcacaoDaCena(cena: Cena, indice: number): string {
     })
     .join("\n            ");
 
+  const { motivo, dados } = motivoDaCena(cena);
+
   return `      <div
         class="clip cena"
         id="cena${indice}"
@@ -152,10 +120,15 @@ function marcacaoDaCena(cena: Cena, indice: number): string {
         data-duration="${(cena.fim - cena.inicio).toFixed(3)}"
         data-track-kind="graphics"
       >
-        <div class="cena-interna" id="cena${indice}i" style="font-size: ${corpo}px">
-          <p class="frase">
-            ${palavras}
-          </p>
+        <div class="cena-interna" id="cena${indice}i">
+          <div class="cena-texto" style="font-size: ${corpo}px">
+            <p class="frase">
+              ${palavras}
+            </p>
+          </div>
+          <svg class="cena-motivo" viewBox="0 0 ${MOTIVO_LARGURA} ${MOTIVO_ALTURA}" fill="none">
+            ${motivo.marcacao(`m${indice}`, dados)}
+          </svg>
         </div>
       </div>`;
 }
@@ -207,6 +180,9 @@ function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
       `  tl.fromTo("#c${indice}p${i}", { opacity: 0.18, y: 10 }, { opacity: 1, y: 0, duration: 0.22, ease: "power2.out", immediateRender: false }, ${quando.toFixed(3)});`,
     );
   });
+
+  const { motivo, dados } = motivoDaCena(cena);
+  linhas.push(motivo.tweens(`m${indice}`, cena.inicio, duracao, dados));
 
   /*
    * Um `set` de duração zero não é reaplicado quando a cauda do filme é
@@ -305,7 +281,11 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         background-size: 96px 96px;
       }
 
-      .cena {
+      .cena, .cena-interna {
+        position: absolute;
+        inset: 0;
+      }
+      .cena-texto {
         position: absolute;
         left: 0;
         right: 0;
@@ -315,10 +295,20 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         align-items: center;
         justify-content: center;
         padding: 0 ${MARGEM_LATERAL}px;
-      }
-      .cena-interna {
-        width: 100%;
         text-align: center;
+      }
+      /*
+       * O motivo é recuado à esquerda de propósito: abaixo de y=840 o
+       * trilho de botões do TikTok come o quadro a partir de x=780.
+       * Centralizar jogaria metade da figura debaixo dos botões.
+       */
+      .cena-motivo {
+        position: absolute;
+        left: ${MOTIVO_X}px;
+        top: ${MOTIVO_TOPO}px;
+        width: ${MOTIVO_LARGURA}px;
+        height: ${MOTIVO_ALTURA}px;
+        overflow: visible;
       }
       .frase {
         color: var(--texto);
@@ -329,30 +319,6 @@ export function gerarComposicao(entrada: EntradaMotion): string {
       .palavra { display: inline-block; margin: 0 0.16em 0 0; }
       .palavra--destaque { color: var(--destaque); }
 
-      #onda {
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: ${ONDA_TOPO}px;
-        height: ${ONDA_ALTURA}px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 0 72px;
-      }
-      .onda-barra {
-        flex: 1;
-        height: 100%;
-        min-width: 0;
-        border-radius: 999px;
-        transform-origin: 50% 50%;
-        background: linear-gradient(
-          180deg,
-          rgba(255, 181, 71, 0.55),
-          rgba(255, 181, 71, 0.12)
-        );
-      }
     </style>
   </head>
   <body>
@@ -371,7 +337,6 @@ export function gerarComposicao(entrada: EntradaMotion): string {
 
 ${marcacao}
 
-${marcacaoDaOnda().replace("DURACAO_TOTAL", total)}
 
       <!--
         O áudio é um elemento com tempo como qualquer outro: sem data-start
@@ -393,7 +358,6 @@ ${marcacaoDaOnda().replace("DURACAO_TOTAL", total)}
        * atrás do texto, e o check reclama de filme sem movimento.
        */
       tl.fromTo("#grade", { xPercent: 0, yPercent: 0 }, { xPercent: -3, yPercent: -4, duration: ${total}, ease: "none", immediateRender: false }, 0);
-${tweensDaOnda(duracaoFilme)}
 
 ${tweens}
 

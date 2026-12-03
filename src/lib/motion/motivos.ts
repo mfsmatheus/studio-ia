@@ -1,0 +1,469 @@
+/**
+ * Banco de motivos visuais do formato motion.
+ *
+ * A ideia que faz um conjunto fechado cobrir assunto aberto: o motivo não
+ * é escolhido pelo TEMA da frase, é escolhido pela FORMA da afirmação.
+ * "7 em cada 10 adultos" pede uma proporção, seja de dentista, advogado
+ * ou contador. "15 dias" pede uma linha de tempo. "não é normal" pede um
+ * alerta. São uns poucos formatos de argumento, e eles se repetem em todo
+ * nicho — diferente de um banco por assunto, que nunca fecha.
+ *
+ * Cada motivo é SVG desenhado aqui e animado pela timeline: custo zero por
+ * vídeo, nada de API, nada de licença de terceiro.
+ *
+ * Ilustração específica de assunto (o coração, o dente, a planta do
+ * imóvel) é outra camada, que entra como imagem por cima disto.
+ */
+
+import type { Cena } from "./composicao";
+
+export type Motivo = {
+  id: string;
+  /** SVG do motivo. `p` é o prefixo de id, único por cena. */
+  marcacao: (p: string, dados: DadosMotivo) => string;
+  /** Tweens GSAP. `inicio` e `duracao` delimitam a janela da cena. */
+  tweens: (p: string, inicio: number, duracao: number, dados: DadosMotivo) => string;
+};
+
+/** O que a frase entregou para o motivo desenhar. */
+export type DadosMotivo = {
+  /** Proporção: quantos de quantos. */
+  parte?: number;
+  todo?: number;
+  /** Rótulos curtos, quando o motivo mostra texto. */
+  rotulos?: string[];
+};
+
+/*
+ * Área do motivo. Fica na banda de baixo, mas recuada à esquerda: abaixo
+ * de y=840 o trilho de botões do TikTok come a direita a partir de x=780.
+ * Desenhar centralizado no quadro colocaria metade da figura debaixo dos
+ * botões de curtir e comentar.
+ */
+export const MOTIVO_X = 120;
+export const MOTIVO_LARGURA = 660;
+export const MOTIVO_TOPO = 880;
+export const MOTIVO_ALTURA = 420;
+
+const DESTAQUE = "#FFB547";
+const CLARO = "#F4F1EA";
+
+/** Arredonda para o SVG não carregar 14 casas decimais. */
+function n(valor: number): string {
+  return Number(valor.toFixed(2)).toString();
+}
+
+/* ------------------------------------------------------------------ */
+/* Proporção — "7 em cada 10", "70%"                                   */
+/* ------------------------------------------------------------------ */
+
+const proporcao: Motivo = {
+  id: "proporcao",
+
+  marcacao: (p, { parte = 7, todo = 10 }) => {
+    const porLinha = todo > 6 ? Math.ceil(todo / 2) : todo;
+    const linhas = Math.ceil(todo / porLinha);
+    const passo = MOTIVO_LARGURA / porLinha;
+    const raio = Math.min(passo * 0.34, 46);
+    const alturaLinha = raio * 2.8;
+    const topo = (MOTIVO_ALTURA - alturaLinha * linhas) / 2 + raio;
+
+    const bolas = Array.from({ length: todo }, (_, i) => {
+      const cx = (i % porLinha) * passo + passo / 2;
+      const cy = Math.floor(i / porLinha) * alturaLinha + topo;
+      const cheia = i < parte;
+      return `<circle id="${p}b${i}" cx="${n(cx)}" cy="${n(cy)}" r="${n(raio)}" fill="${
+        cheia ? DESTAQUE : "none"
+      }" stroke="${cheia ? "none" : CLARO}" stroke-width="3" opacity="${cheia ? 1 : 0.28}" />`;
+    }).join("\n          ");
+
+    return bolas;
+  },
+
+  tweens: (p, inicio, duracao, { parte = 7, todo = 10 }) => {
+    // As cheias acendem uma a uma, no ritmo da fala; as vazias já estão lá.
+    const janela = Math.min(duracao * 0.55, 1.6);
+    const passo = parte > 1 ? janela / parte : 0;
+
+    return Array.from({ length: todo }, (_, i) => {
+      if (i >= parte) {
+        return `  tl.fromTo("#${p}b${i}", { opacity: 0 }, { opacity: 0.28, duration: 0.3, ease: "none", immediateRender: false }, ${(
+          inicio + 0.1
+        ).toFixed(3)});`;
+      }
+      return `  tl.fromTo("#${p}b${i}", { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.34, ease: "back.out(1.8)", transformOrigin: "50% 50%", immediateRender: false }, ${(
+        inicio + 0.25 + i * passo
+      ).toFixed(3)});`;
+    }).join("\n");
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Linha de tempo — "15 dias", "em 3 meses"                            */
+/* ------------------------------------------------------------------ */
+
+const tempo: Motivo = {
+  id: "tempo",
+
+  marcacao: (p, { rotulos = [] }) => {
+    const y = MOTIVO_ALTURA / 2;
+    const rotulo = rotulos[0] ?? "";
+
+    return `<line x1="0" y1="${n(y)}" x2="${n(MOTIVO_LARGURA)}" y2="${n(
+      y,
+    )}" stroke="${CLARO}" stroke-width="4" opacity="0.2" stroke-linecap="round" />
+          <line id="${p}trilho" x1="0" y1="${n(y)}" x2="${n(MOTIVO_LARGURA)}" y2="${n(
+            y,
+          )}" stroke="${DESTAQUE}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${n(
+            MOTIVO_LARGURA,
+          )}" stroke-dashoffset="${n(MOTIVO_LARGURA)}" />
+          <circle id="${p}ponta" cx="0" cy="${n(y)}" r="22" fill="${DESTAQUE}" />
+          ${
+            rotulo
+              ? `<text id="${p}rot" x="${n(MOTIVO_LARGURA / 2)}" y="${n(
+                  y - 60,
+                )}" fill="${DESTAQUE}" font-size="72" font-weight="800" text-anchor="middle">${rotulo}</text>`
+              : ""
+          }`;
+  },
+
+  tweens: (p, inicio, duracao, { rotulos = [] }) => {
+    const corrida = Math.min(duracao * 0.8, 2.4);
+    const linhas = [
+      // strokeDashoffset, não drawSVG: o DrawSVGPlugin é do clube pago do
+      // GSAP e não vem no pacote livre que a composição carrega.
+      `  tl.fromTo("#${p}trilho", { strokeDashoffset: ${n(
+        MOTIVO_LARGURA,
+      )} }, { strokeDashoffset: 0, duration: ${corrida.toFixed(
+        3,
+      )}, ease: "power1.inOut", immediateRender: false }, ${(inicio + 0.2).toFixed(3)});`,
+      `  tl.fromTo("#${p}ponta", { x: 0 }, { x: ${n(
+        MOTIVO_LARGURA,
+      )}, duration: ${corrida.toFixed(3)}, ease: "power1.inOut", immediateRender: false }, ${(
+        inicio + 0.2
+      ).toFixed(3)});`,
+    ];
+
+    if (rotulos[0]) {
+      linhas.push(
+        `  tl.fromTo("#${p}rot", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out", immediateRender: false }, ${(
+          inicio + 0.3
+        ).toFixed(3)});`,
+      );
+    }
+
+    return linhas.join("\n");
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Crescimento ou queda — "dobra", "cai pela metade"                   */
+/* ------------------------------------------------------------------ */
+
+const barras: Motivo = {
+  id: "barras",
+
+  marcacao: (p) => {
+    const quantas = 5;
+    const vao = 26;
+    const largura = (MOTIVO_LARGURA - vao * (quantas - 1)) / quantas;
+
+    return Array.from({ length: quantas }, (_, i) => {
+      const altura = MOTIVO_ALTURA * (0.26 + i * 0.17);
+      const x = i * (largura + vao);
+      const y = MOTIVO_ALTURA - altura;
+      const forte = i === quantas - 1;
+      return `<rect id="${p}r${i}" x="${n(x)}" y="${n(y)}" width="${n(largura)}" height="${n(
+        altura,
+      )}" rx="12" fill="${forte ? DESTAQUE : CLARO}" opacity="${forte ? 1 : 0.22}" />`;
+    }).join("\n          ");
+  },
+
+  tweens: (p, inicio, duracao) => {
+    const quantas = 5;
+    const janela = Math.min(duracao * 0.6, 1.8);
+
+    return Array.from({ length: quantas }, (_, i) => {
+      // transformOrigin em porcentagem: em px o SVG lê da caixa do próprio
+      // elemento e a barra cresce do lugar errado.
+      return `  tl.fromTo("#${p}r${i}", { scaleY: 0 }, { scaleY: 1, duration: 0.42, ease: "power3.out", transformOrigin: "50% 100%", immediateRender: false }, ${(
+        inicio + 0.2 + (i * janela) / quantas
+      ).toFixed(3)});`;
+    }).join("\n");
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Etapas — "primeiro", "depois", "o passo seguinte"                   */
+/* ------------------------------------------------------------------ */
+
+const etapas: Motivo = {
+  id: "etapas",
+
+  marcacao: (p) => {
+    const quantas = 3;
+    const y = MOTIVO_ALTURA / 2;
+    const passo = MOTIVO_LARGURA / quantas;
+    const raio = 42;
+
+    return Array.from({ length: quantas }, (_, i) => {
+      const cx = passo * i + passo / 2;
+      const linha =
+        i < quantas - 1
+          ? `<line id="${p}l${i}" x1="${n(cx + raio)}" y1="${n(y)}" x2="${n(
+              cx + passo - raio,
+            )}" y2="${n(y)}" stroke="${DESTAQUE}" stroke-width="4" opacity="0.4" />`
+          : "";
+      return `<circle id="${p}c${i}" cx="${n(cx)}" cy="${n(y)}" r="${n(
+        raio,
+      )}" fill="none" stroke="${DESTAQUE}" stroke-width="5" />
+          <text id="${p}t${i}" x="${n(cx)}" y="${n(
+            y + 16,
+          )}" fill="${CLARO}" font-size="44" font-weight="800" text-anchor="middle">${i + 1}</text>
+          ${linha}`;
+    }).join("\n          ");
+  },
+
+  tweens: (p, inicio, duracao) => {
+    const quantas = 3;
+    const janela = Math.min(duracao * 0.6, 1.8);
+    const linhas: string[] = [];
+
+    for (let i = 0; i < quantas; i += 1) {
+      const quando = inicio + 0.2 + (i * janela) / quantas;
+      linhas.push(
+        `  tl.fromTo("#${p}c${i}", { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.36, ease: "back.out(2)", transformOrigin: "50% 50%", immediateRender: false }, ${quando.toFixed(
+          3,
+        )});`,
+      );
+      linhas.push(
+        `  tl.fromTo("#${p}t${i}", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none", immediateRender: false }, ${(
+          quando + 0.1
+        ).toFixed(3)});`,
+      );
+    }
+
+    return linhas.join("\n");
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Alerta — "não é normal", "o risco", "cuidado"                       */
+/* ------------------------------------------------------------------ */
+
+const alerta: Motivo = {
+  id: "alerta",
+
+  marcacao: (p) => {
+    const cx = MOTIVO_LARGURA / 2;
+    const cy = MOTIVO_ALTURA / 2;
+
+    return `<circle id="${p}onda2" cx="${n(cx)}" cy="${n(cy)}" r="92" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
+          <circle id="${p}onda1" cx="${n(cx)}" cy="${n(cy)}" r="92" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
+          <circle id="${p}disco" cx="${n(cx)}" cy="${n(cy)}" r="92" fill="${DESTAQUE}" opacity="0.14" />
+          <path id="${p}sinal" d="M ${n(cx)} ${n(cy - 46)} L ${n(cx)} ${n(cy + 8)}" stroke="${DESTAQUE}" stroke-width="12" stroke-linecap="round" />
+          <circle id="${p}ponto" cx="${n(cx)}" cy="${n(cy + 40)}" r="8" fill="${DESTAQUE}" />`;
+  },
+
+  tweens: (p, inicio, duracao) => {
+    const linhas = [
+      `  tl.fromTo("#${p}disco", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 0.14, duration: 0.4, ease: "back.out(1.6)", transformOrigin: "50% 50%", immediateRender: false }, ${inicio.toFixed(
+        3,
+      )});`,
+      `  tl.fromTo("#${p}sinal", { scaleY: 0, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 0.3, ease: "power3.out", transformOrigin: "50% 0%", immediateRender: false }, ${(
+        inicio + 0.18
+      ).toFixed(3)});`,
+      `  tl.fromTo("#${p}ponto", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none", immediateRender: false }, ${(
+        inicio + 0.42
+      ).toFixed(3)});`,
+    ];
+
+    /*
+     * Duas ondas defasadas em vez de repeat: -1. Repetição infinita é
+     * proibida — o render busca frame a frame e uma animação sem fim não
+     * tem estado definido em cada instante.
+     */
+    const ondas = Math.max(1, Math.min(Math.floor(duracao / 1.3), 3));
+    for (let i = 0; i < ondas; i += 1) {
+      const quando = inicio + 0.3 + i * 1.3;
+      linhas.push(
+        `  tl.fromTo("#${p}onda${(i % 2) + 1}", { scale: 0.8, opacity: 0.55 }, { scale: 1.9, opacity: 0, duration: 1.2, ease: "power2.out", transformOrigin: "50% 50%", immediateRender: false }, ${quando.toFixed(
+          3,
+        )});`,
+      );
+    }
+
+    return linhas.join("\n");
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Comparação — "antes e depois", "em vez de"                          */
+/* ------------------------------------------------------------------ */
+
+const comparacao: Motivo = {
+  id: "comparacao",
+
+  marcacao: (p) => {
+    const largura = (MOTIVO_LARGURA - 56) / 2;
+    const altura = MOTIVO_ALTURA * 0.62;
+    const y = (MOTIVO_ALTURA - altura) / 2;
+
+    return `<rect id="${p}esq" x="0" y="${n(y)}" width="${n(largura)}" height="${n(
+      altura,
+    )}" rx="20" fill="none" stroke="${CLARO}" stroke-width="4" opacity="0.3" />
+          <rect id="${p}dir" x="${n(largura + 56)}" y="${n(y)}" width="${n(largura)}" height="${n(
+            altura,
+          )}" rx="20" fill="${DESTAQUE}" opacity="0.18" stroke="${DESTAQUE}" stroke-width="4" />
+          <path id="${p}seta" d="M ${n(largura + 10)} ${n(MOTIVO_ALTURA / 2)} L ${n(
+            largura + 44,
+          )} ${n(MOTIVO_ALTURA / 2)}" stroke="${DESTAQUE}" stroke-width="6" stroke-linecap="round" />`;
+  },
+
+  tweens: (p, inicio) =>
+    [
+      `  tl.fromTo("#${p}esq", { opacity: 0, x: -24 }, { opacity: 0.3, x: 0, duration: 0.4, ease: "power2.out", immediateRender: false }, ${inicio.toFixed(
+        3,
+      )});`,
+      `  tl.fromTo("#${p}seta", { opacity: 0, scaleX: 0 }, { opacity: 1, scaleX: 1, duration: 0.3, ease: "power2.out", transformOrigin: "0% 50%", immediateRender: false }, ${(
+        inicio + 0.35
+      ).toFixed(3)});`,
+      `  tl.fromTo("#${p}dir", { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.42, ease: "back.out(1.4)", immediateRender: false }, ${(
+        inicio + 0.5
+      ).toFixed(3)});`,
+    ].join("\n"),
+};
+
+/* ------------------------------------------------------------------ */
+/* Repouso — nenhum argumento reconhecido                              */
+/* ------------------------------------------------------------------ */
+
+const BARRAS_REPOUSO = 16;
+
+/** Altura de cada barra: fórmula fixa, calculada na geração. */
+function alturaDaBarra(barra: number, passo: number): number {
+  const onda =
+    Math.sin(barra * 0.7 + passo * 1.3) * 0.34 +
+    Math.sin(barra * 1.9 - passo * 0.8) * 0.2 +
+    Math.sin(passo * 2.1) * 0.12;
+  return Number(Math.min(Math.max(0.5 + onda, 0.12), 1).toFixed(3));
+}
+
+const repouso: Motivo = {
+  id: "repouso",
+
+  marcacao: (p) => {
+    const vao = 14;
+    const largura = (MOTIVO_LARGURA - vao * (BARRAS_REPOUSO - 1)) / BARRAS_REPOUSO;
+
+    return Array.from({ length: BARRAS_REPOUSO }, (_, i) => {
+      const x = i * (largura + vao);
+      return `<rect id="${p}o${i}" x="${n(x)}" y="0" width="${n(largura)}" height="${n(
+        MOTIVO_ALTURA,
+      )}" rx="${n(largura / 2)}" fill="${DESTAQUE}" opacity="0.32" />`;
+    }).join("\n          ");
+  },
+
+  tweens: (p, inicio, duracao) => {
+    const PASSOS = 6;
+    return Array.from({ length: BARRAS_REPOUSO }, (_, i) => {
+      const quadros = Array.from({ length: PASSOS }, (_, q) => alturaDaBarra(i, q));
+      return `  tl.to("#${p}o${i}", { keyframes: { scaleY: [${quadros.join(
+        ", ",
+      )}], ease: "sine.inOut" }, duration: ${duracao.toFixed(
+        3,
+      )}, transformOrigin: "50% 50%" }, ${inicio.toFixed(3)});`;
+    }).join("\n");
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Reconhecimento                                                      */
+/* ------------------------------------------------------------------ */
+
+const MOTIVOS: Record<string, Motivo> = {
+  proporcao,
+  tempo,
+  barras,
+  etapas,
+  alerta,
+  comparacao,
+  repouso,
+};
+
+/*
+ * O \b do JavaScript é ASCII: depois de "é" ou "ã" ele não enxerga
+ * fronteira de palavra, e um padrão como /\bnão é\b/ nunca casa. Em vez
+ * de contornar isso em cada padrão, o texto perde os acentos antes da
+ * comparação — o que também faz funcionar quando a pessoa digita o
+ * roteiro sem acento nenhum, que é o caso comum.
+ */
+function normalizar(texto: string): string {
+  return texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+}
+
+const UNIDADES_DE_TEMPO =
+  /\b(\d+)\s*(segundos?|minutos?|horas?|dias?|semanas?|mes|meses|anos?)\b/;
+
+const PALAVRAS = {
+  barras: /\b(dobra|dobrar|triplica|aumenta|aumento|cresce|crescimento|sobe|subiu|cai|caiu|queda|reduz|reducao|diminui|economiza|multiplica)\b/,
+  etapas: /\b(primeiro|segundo|terceiro|passo|etapa|fase|em seguida|depois disso|por ultimo|comeca com)\b/,
+  comparacao: /\b(antes e depois|antes|depois|em vez de|ao inves|diferenca|comparad|melhor que|pior que|enquanto)\b/,
+  alerta: /\b(nao e|nao sao|nunca|cuidado|risco|perigo|perigoso|erro|problema|evite|atencao|sinal de|alerta|grave|piora|pare de)\b/,
+};
+
+/** "7 em cada 10", "70%", "7 de cada 10" → parte e todo. */
+function lerProporcao(texto: string): DadosMotivo | null {
+  const emCada = texto.match(/\b(\d+)\s*(?:em|de|a)\s+cada\s+(\d+)\b/i);
+  if (emCada) {
+    const parte = Number(emCada[1]);
+    const todo = Number(emCada[2]);
+    if (todo > 0 && todo <= 20 && parte <= todo) return { parte, todo };
+  }
+
+  const porCento = texto.match(/\b(\d{1,3})\s*%/);
+  if (porCento) {
+    const valor = Number(porCento[1]);
+    // Vira dez bolas: 70% são 7 de 10. Acima de 100 não é proporção.
+    if (valor > 0 && valor <= 100) return { parte: Math.round(valor / 10), todo: 10 };
+  }
+
+  return null;
+}
+
+export type MotivoDaCena = { motivo: Motivo; dados: DadosMotivo };
+
+/**
+ * Escolhe o motivo pela forma da afirmação. A ordem importa: o mais
+ * específico ganha, porque uma frase pode disparar vários (uma proporção
+ * quase sempre tem número, e número também cheira a linha de tempo).
+ */
+export function motivoDaCena(cena: Cena): MotivoDaCena {
+  const bruto = cena.palavras.map((p) => p.texto).join(" ");
+  const texto = normalizar(bruto);
+
+  const prop = lerProporcao(texto);
+  if (prop) return { motivo: proporcao, dados: prop };
+
+  // O rótulo da linha de tempo sai do texto ORIGINAL, com acento: é ele
+  // que vai para a tela. O casamento é que usa a versão sem acento.
+  const unidade = texto.match(UNIDADES_DE_TEMPO);
+  if (unidade && unidade.index !== undefined) {
+    return {
+      motivo: tempo,
+      dados: { rotulos: [bruto.slice(unidade.index, unidade.index + unidade[0].length)] },
+    };
+  }
+
+  if (PALAVRAS.barras.test(texto)) return { motivo: barras, dados: {} };
+  if (PALAVRAS.etapas.test(texto)) return { motivo: etapas, dados: {} };
+  if (PALAVRAS.comparacao.test(texto)) return { motivo: comparacao, dados: {} };
+  if (PALAVRAS.alerta.test(texto)) return { motivo: alerta, dados: {} };
+
+  return { motivo: repouso, dados: {} };
+}
+
+export { MOTIVOS };
