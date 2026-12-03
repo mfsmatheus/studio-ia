@@ -53,9 +53,31 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
-# ffmpeg: usado por /api/render/merge para juntar o clipe de b-roll com a
-# narração. Faz aqui de graça o que o fal-ai/ffmpeg-api cobraria por chamada.
-RUN apk add --no-cache ffmpeg
+# Renderização do formato motion.
+#
+# O Chrome do sistema, e não o que o HyperFrames baixaria: o binário oficial
+# dele é compilado contra glibc e não roda no Alpine, que é musl.
+# HYPERFRAMES_CHROME_SANDBOX só cala o aviso — dentro de container o próprio
+# CLI já desliga o sandbox.
+ENV HYPERFRAMES_BROWSER_PATH=/usr/bin/chromium-browser
+ENV HYPERFRAMES_CHROME_SANDBOX=0
+ENV MOTION_GSAP_PATH=/app/vendor/gsap.min.js
+
+# ffmpeg: /api/render/merge junta o clipe de b-roll com a narração. Faz aqui
+# de graça o que o fal-ai/ffmpeg-api cobraria por chamada.
+#
+# chromium e fontes: /api/render/motion renderiza a animação capturando um
+# navegador quadro a quadro. É de longe o que mais pesa nesta imagem, e é o
+# preço de não pagar por render.
+RUN apk add --no-cache ffmpeg chromium font-noto ttf-dejavu
+
+# O CLI do HyperFrames com a versão presa: render igual daqui a seis meses.
+RUN npm install -g hyperframes@0.10.10
+
+# O gsap que a composição carrega. O standalone não o traz sozinho porque
+# nenhuma linha de TypeScript o importa — ele é lido como arquivo na hora do
+# render.
+COPY --from=deps /app/node_modules/gsap/dist/gsap.min.js /app/vendor/gsap.min.js
 
 # Não roda como root.
 RUN addgroup --system --gid 1001 nodejs \

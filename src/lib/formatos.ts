@@ -42,7 +42,7 @@ export const VIDEO_FORMATS: VideoFormat[] = [
     name: "Animação explicativa + sua voz",
     description: "Texto, números e gráficos que acompanham o que você fala.",
     cost: 2,
-    available: false,
+    available: true,
   },
 ];
 

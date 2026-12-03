@@ -305,6 +305,30 @@
               },
               "renameOutput": true,
               "outputKey": "broll"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-motion",
+                    "leftValue": "={{ $json.video_type }}",
+                    "rightValue": "motion",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "motion"
             }
           ]
         },
@@ -312,7 +336,7 @@
         "options": {}
       },
       "id": "switch-tipo",
-      "name": "Clone ou B-Roll?",
+      "name": "Qual formato?",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
@@ -710,6 +734,113 @@
         3160,
         700
       ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Preparar').first().json.audio_url }}",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "baixar-narracao",
+      "name": "Baixar narracao",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1740,
+        880
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://api.elevenlabs.io/v1/forced-alignment",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xi-api-key",
+              "value": "={{ $('Config').first().json.elevenlabs_api_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "text",
+              "value": "={{ $('Webhook Gerar Video').first().json.body.script }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "alinhar-narracao-(elevenlabs)",
+      "name": "Alinhar narracao (ElevenLabs)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1960,
+        880
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Webhook Gerar Video').first().json.body.callback_url.replace('/api/webhooks/video-ready', '/api/render/motion') }}",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "={{ $('Config').first().json.webhook_secret }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ video_id: $('Webhook Gerar Video').first().json.body.video_id, user_id: $('Webhook Gerar Video').first().json.body.user_id, audio_url: $('Preparar').first().json.audio_url, words: $json.words }) }}",
+        "options": {}
+      },
+      "id": "renderizar-animacao",
+      "name": "Renderizar animacao",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2180,
+        880
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "content": "## Ramo Motion\n\nO alinhamento forçado diz em que segundo cada palavra é falada — é isso que faz o texto na tela bater com a voz. Ele roda sobre a narração que já foi gerada, então não refaz a síntese.\n\nA rota /api/render/motion responde 202 na hora: o render abre um Chrome e captura quadro a quadro, o que leva minutos. Quem marca o vídeo como pronto (ou devolve o crédito) é o próprio app, não este fluxo. Por isso o ramo termina sem avisar nada.",
+        "height": 320,
+        "width": 460
+      },
+      "id": "nota-motion",
+      "name": "Ramo Motion",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        1000
+      ]
     }
   ],
   "connections": {
@@ -804,25 +935,7 @@
       "main": [
         [
           {
-            "node": "Clone ou B-Roll?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Clone ou B-Roll?": {
-      "main": [
-        [
-          {
-            "node": "Enviar ao fal.ai",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Buscar cena (Pixabay)",
+            "node": "Qual formato?",
             "type": "main",
             "index": 0
           }
@@ -1004,6 +1117,79 @@
             "index": 0
           }
         ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qual formato?": {
+      "main": [
+        [
+          {
+            "node": "Enviar ao fal.ai",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Buscar cena (Pixabay)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Baixar narracao",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar narracao": {
+      "main": [
+        [
+          {
+            "node": "Alinhar narracao (ElevenLabs)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alinhar narracao (ElevenLabs)": {
+      "main": [
+        [
+          {
+            "node": "Renderizar animacao",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar o app (erro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Renderizar animacao": {
+      "main": [
+        [],
         [
           {
             "node": "Avisar o app (erro)",

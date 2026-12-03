@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { optionalEnv, siteUrl } from "@/lib/env";
+import { FORMATOS_DISPONIVEIS } from "@/lib/formatos";
 import { SCRIPT_MAX_LENGTH } from "@/lib/scripts";
 import { createClient } from "@/lib/supabase/server";
 import type { VideoType } from "@/lib/database.types";
@@ -45,7 +46,9 @@ export async function generateVideoAction(input: Input): Promise<GenerateResult>
   const script = input.script.trim();
   const topic = input.topic.trim();
 
-  if (videoType !== "clone" && videoType !== "broll") {
+  // A lista de formatos é a fonte única: um formato ainda não liberado
+  // não passa daqui, nem que a tela mande o id na mão.
+  if (!FORMATOS_DISPONIVEIS.some((f) => f.id === videoType)) {
     return { ok: false, error: "Escolha um formato de vídeo." };
   }
   if (!script) return { ok: false, error: "Escreva o roteiro antes de gerar o vídeo." };

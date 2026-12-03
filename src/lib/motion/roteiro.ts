@@ -10,11 +10,28 @@
 
 import type { Cena, Palavra } from "./composicao";
 
-/** O que a ElevenLabs devolve em `alignment`. */
+/** O que a ElevenLabs devolve em `alignment` (TTS with-timestamps). */
 export type Alinhamento = {
   characters: string[];
   character_start_times_seconds: number[];
 };
+
+/** O que o endpoint /v1/forced-alignment devolve em `words`. */
+export type PalavraAlinhada = { text: string; start: number; end?: number };
+
+/**
+ * Converte a lista de palavras do alinhamento forçado.
+ *
+ * É o caminho preferido: ele já entrega palavra por palavra, enquanto o
+ * with-timestamps entrega caractere por caractere e exige remontar as
+ * palavras. E o alinhamento forçado roda sobre a narração que já existe,
+ * sem refazer a síntese.
+ */
+export function palavrasDoAlinhamentoForcado(palavras: PalavraAlinhada[]): Palavra[] {
+  return palavras
+    .map((p) => ({ texto: p.text.trim(), inicio: p.start }))
+    .filter((p) => p.texto.length > 0);
+}
 
 /** Até onde uma cena pode esticar antes de virar parede de texto. */
 const MAX_PALAVRAS_POR_CENA = 12;
