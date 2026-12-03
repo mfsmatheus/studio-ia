@@ -16,6 +16,7 @@
  */
 
 import type { Cena } from "./composicao";
+import { ICONES, type Icone } from "./icones";
 
 export type Motivo = {
   id: string;
@@ -32,6 +33,8 @@ export type DadosMotivo = {
   todo?: number;
   /** Rótulos curtos, quando o motivo mostra texto. */
   rotulos?: string[];
+  /** O assunto da cena, quando alguma palavra tem desenho. */
+  icone?: Icone;
 };
 
 /*
@@ -287,21 +290,42 @@ const etapas: Motivo = {
 const RAIO_ALERTA = 128;
 const ABERTURA_ONDA = 1.55;
 
+/** Lado do ícone de assunto quando ele vai para dentro do disco. */
+const LADO_ALERTA = 150;
+
 const alerta: Motivo = {
   id: "alerta",
 
-  marcacao: (p) => {
+  marcacao: (p, { icone }) => {
     const cx = MOTIVO_LARGURA / 2;
     const cy = MOTIVO_ALTURA / 2;
+
+    /*
+     * Quando a frase diz de que ASSUNTO se trata, o desenho dele vai para
+     * dentro do disco, no lugar do "!". O alerta continua sendo o alerta
+     * — anel pulsando, disco aceso —, mas em vez de um ponto de exclamação
+     * genérico o espectador vê um dente, uma chave, um contrato. É a
+     * diferença entre "cuidado com alguma coisa" e "cuidado com isto".
+     */
+    const miolo = icone
+      ? `<g id="${p}assunto">${desenharIcone(
+          icone,
+          cx - LADO_ALERTA / 2,
+          cy - LADO_ALERTA / 2,
+          LADO_ALERTA,
+        )}</g>`
+      : `<path id="${p}sinal" d="M ${n(cx)} ${n(cy - 64)} L ${n(cx)} ${n(
+          cy + 11,
+        )}" stroke="${DESTAQUE}" stroke-width="17" stroke-linecap="round" />
+          <circle id="${p}ponto" cx="${n(cx)}" cy="${n(cy + 56)}" r="11" fill="${DESTAQUE}" />`;
 
     return `<circle id="${p}onda2" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
           <circle id="${p}onda1" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
           <circle id="${p}disco" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="${DESTAQUE}" opacity="0.14" />
-          <path id="${p}sinal" d="M ${n(cx)} ${n(cy - 64)} L ${n(cx)} ${n(cy + 11)}" stroke="${DESTAQUE}" stroke-width="17" stroke-linecap="round" />
-          <circle id="${p}ponto" cx="${n(cx)}" cy="${n(cy + 56)}" r="11" fill="${DESTAQUE}" />`;
+          ${miolo}`;
   },
 
-  tweens: (p, inicio, duracao) => {
+  tweens: (p, inicio, duracao, { icone }) => {
     const linhas = [
       /*
        * Pelo raio, não por escala: ver a nota em `proporcao`.
@@ -316,13 +340,21 @@ const alerta: Motivo = {
       )} }, opacity: 0 }, { attr: { r: ${RAIO_ALERTA} }, opacity: 0.14, duration: 0.4, ease: "back.out(1.6)", immediateRender: false }, ${(
         inicio + 0.05
       ).toFixed(3)});`,
-      `  tl.fromTo("#${p}sinal", { scaleY: 0, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 0.3, ease: "power3.out", transformOrigin: "50% 0%", immediateRender: false }, ${(
-        inicio + 0.18
-      ).toFixed(3)});`,
-      `  tl.fromTo("#${p}ponto", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none", immediateRender: false }, ${(
-        inicio + 0.42
-      ).toFixed(3)});`,
     ];
+
+    // O miolo do disco: o assunto se desenhando, ou o "!" de sempre.
+    if (icone) {
+      linhas.push(desenharTraco(`#${p}assunto`, inicio + 0.2, duracao));
+    } else {
+      linhas.push(
+        `  tl.fromTo("#${p}sinal", { scaleY: 0, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 0.3, ease: "power3.out", transformOrigin: "50% 0%", immediateRender: false }, ${(
+          inicio + 0.18
+        ).toFixed(3)});`,
+        `  tl.fromTo("#${p}ponto", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none", immediateRender: false }, ${(
+          inicio + 0.42
+        ).toFixed(3)});`,
+      );
+    }
 
     /*
      * Duas ondas defasadas em vez de repeat: -1. Repetição infinita é
@@ -388,18 +420,88 @@ const comparacao: Motivo = {
 /* Repouso — nenhum argumento reconhecido                              */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* Assunto — o que a frase fala, desenhado                             */
+/* ------------------------------------------------------------------ */
+
+/** Lado do ícone dentro da área do motivo, quando ele é a figura. */
+const LADO_ICONE = 360;
+
+/**
+ * Coloca um ícone de 24×24 em qualquer lugar da área do motivo.
+ *
+ * O traço é fino de propósito: o Lucide desenha com espessura 2 num
+ * quadro de 24, e ampliar isso 12 vezes daria um traço de 25px, grosso
+ * como um marcador. Aqui a espessura é dividida pela ampliação.
+ */
+function desenharIcone(icone: Icone, x: number, y: number, lado: number): string {
+  const escala = lado / 24;
+
+  return `<g transform="translate(${n(x)} ${n(y)}) scale(${n(escala)})"
+            fill="none" stroke="${DESTAQUE}" stroke-width="${n(11 / escala)}"
+            stroke-linecap="round" stroke-linejoin="round"
+            stroke-dasharray="${COMPRIMENTO}" stroke-dashoffset="${COMPRIMENTO}">
+            ${icone.desenho}
+          </g>`;
+}
+
+/**
+ * O traço se desenhando, um elemento depois do outro.
+ *
+ * `pathLength` em cada traço (posto na geração de icones.ts) declara um
+ * comprimento fictício igual para todos, então o desenho leva o mesmo
+ * tempo num contorno longo e num ponto curto — sem isso seria preciso
+ * medir cada caminho, o que não dá para fazer sem um navegador.
+ *
+ * O valor é 100 e não 1 por um motivo que custou caro descobrir: o
+ * tracejado é calculado nesse comprimento fictício, mas a PONTA
+ * arredondada do traço continua valendo meia espessura real. Com
+ * pathLength=1 a espessura valia 0,73 do caminho inteiro, as duas pontas
+ * cobriam quase tudo, e o desenho saltava de um pingo para completo em
+ * dois quadros. Com 100 a ponta é desprezível e o traço corre de verdade.
+ */
+const COMPRIMENTO = 100;
+
+function desenharTraco(seletor: string, inicio: number, duracao: number): string {
+  const risco = Math.min(duracao * 0.5, 0.9);
+
+  return `  tl.fromTo("${seletor} .traco", { strokeDashoffset: ${COMPRIMENTO} }, { strokeDashoffset: 0, duration: ${risco.toFixed(
+    3,
+  )}, stagger: 0.1, ease: "power2.out", immediateRender: false }, ${inicio.toFixed(3)});`;
+}
+
+const assunto: Motivo = {
+  id: "assunto",
+
+  marcacao: (p, { icone }) => {
+    if (!icone) return "";
+
+    const x = (MOTIVO_LARGURA - LADO_ICONE) / 2;
+    const y = (MOTIVO_ALTURA - LADO_ICONE) / 2;
+
+    return `<g id="${p}assunto">${desenharIcone(icone, x, y, LADO_ICONE)}</g>`;
+  },
+
+  tweens: (p, inicio, duracao, { icone }) =>
+    icone ? desenharTraco(`#${p}assunto`, inicio + 0.12, duracao) : "",
+};
+
+/* ------------------------------------------------------------------ */
+/* Repouso — nenhum argumento e nenhum assunto reconhecidos            */
+/* ------------------------------------------------------------------ */
+
 /*
  * Repouso não desenha nada, e isso é a regra do formato, não uma falta.
  *
  * Antes ele desenhava uma forma de onda animada. Ficava bonito e não
  * dizia nada: uma forma de onda em "a boa notícia" é exatamente o enfeite
- * aleatório que este banco existe para evitar. Quando nenhum motivo
- * reconhece a forma da afirmação, a resposta honesta é não ilustrar — a
- * cena fica só com o texto, que cresce para ocupar a faixa (ver
- * `corpoDaFrase` em composicao.ts).
+ * aleatório que este banco existe para evitar. Quando nem a forma da
+ * afirmação nem o assunto são reconhecidos, a resposta honesta é não
+ * ilustrar — a cena fica só com o texto, que cresce para ocupar a faixa
+ * (ver `corpoDaFrase` em composicao.ts).
  *
- * Se muitas cenas caírem aqui, o conserto é ensinar um motivo novo, não
- * devolver o enfeite.
+ * Se muitas cenas caírem aqui, o conserto é ensinar um motivo novo ou
+ * acrescentar termos em icones.ts, não devolver o enfeite.
  */
 const repouso: Motivo = {
   id: "repouso",
@@ -418,8 +520,55 @@ const MOTIVOS: Record<string, Motivo> = {
   etapas,
   alerta,
   comparacao,
+  assunto,
   repouso,
 };
+
+/** Abaixo disto o radical casa só com a palavra inteira ("sol", não "soltar"). */
+const MINIMO_RADICAL = 4;
+
+/** Quanto a palavra pode passar do radical: "dente" pega "dentes", não "dentista". */
+const MAXIMA_FLEXAO = 3;
+
+/**
+ * Qual assunto a frase menciona.
+ *
+ * Casa por radical, não por palavra exata, porque português flexiona:
+ * "gengiva" precisa pegar "gengivas", "cresce" precisa pegar "crescendo".
+ * O limite de três letras de sobra é o que impede "casa" de casar com
+ * "casamento" e "médico" com "medicamento".
+ *
+ * Ganha o radical MAIS LONGO entre todos os ícones, não o primeiro da
+ * lista: senão "contato" seria reconhecido como "conta" e um vídeo sobre
+ * atendimento ganharia um ícone de boleto.
+ */
+function iconeDoTexto(texto: string): Icone | null {
+  const palavras = texto.split(/[^a-z0-9]+/).filter(Boolean);
+
+  let melhor: Icone | null = null;
+  let tamanho = 0;
+
+  for (const icone of ICONES) {
+    for (const termo of icone.termos) {
+      if (termo.length <= tamanho) continue;
+
+      const casa = termo.includes(" ")
+        ? texto.includes(termo)
+        : palavras.some((palavra) =>
+            termo.length < MINIMO_RADICAL
+              ? palavra === termo
+              : palavra.startsWith(termo) && palavra.length - termo.length <= MAXIMA_FLEXAO,
+          );
+
+      if (casa) {
+        melhor = icone;
+        tamanho = termo.length;
+      }
+    }
+  }
+
+  return melhor;
+}
 
 /*
  * O \b do JavaScript é ASCII: depois de "é" ou "ã" ele não enxerga
@@ -491,7 +640,18 @@ export function motivoDaCena(cena: Cena): MotivoDaCena {
   if (PALAVRAS.barras.test(texto)) return { motivo: barras, dados: {} };
   if (PALAVRAS.etapas.test(texto)) return { motivo: etapas, dados: {} };
   if (PALAVRAS.comparacao.test(texto)) return { motivo: comparacao, dados: {} };
-  if (PALAVRAS.alerta.test(texto)) return { motivo: alerta, dados: {} };
+
+  /*
+   * O assunto entra aqui, no fim da fila, por dois caminhos. Dentro do
+   * alerta, quando a frase é um aviso E diz do que — "cuidado com isto"
+   * em vez de "cuidado". E sozinho, quando nenhuma forma de argumento foi
+   * reconhecida mas a frase fala de algo que tem desenho: é o caso das
+   * cenas que antes ficavam só com texto.
+   */
+  const icone = iconeDoTexto(texto) ?? undefined;
+
+  if (PALAVRAS.alerta.test(texto)) return { motivo: alerta, dados: { icone } };
+  if (icone) return { motivo: assunto, dados: { icone } };
 
   return { motivo: repouso, dados: {} };
 }
