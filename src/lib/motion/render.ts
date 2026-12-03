@@ -136,6 +136,49 @@ async function duracaoEmSegundos(arquivo: string): Promise<number | null> {
   }
 }
 
+/*
+ * Onde a fala realmente acaba, em segundos.
+ *
+ * A ElevenLabs devolve o MP3 com um rabo de silêncio — medido num vídeo
+ * de produção, 2,06s num arquivo de 28,5s. Como o filme é dimensionado
+ * pela duração do áudio, esses dois segundos viram tela parada no fim do
+ * reel, que é o pior lugar possível para o vídeo arrastar: é onde a
+ * pessoa decide se passa o dedo.
+ *
+ * Devolve null quando não dá para confiar na medição — aí o áudio fica
+ * como veio, que é o comportamento de antes.
+ */
+async function fimDaFala(arquivo: string, duracao: number): Promise<number | null> {
+  try {
+    // O silencedetect escreve no stderr, não no stdout.
+    const { erro } = await executar("ffmpeg", [
+      "-hide_banner", "-nostats",
+      "-i", arquivo,
+      "-af", "silencedetect=noise=-45dB:d=0.35",
+      "-f", "null", "-",
+    ]);
+
+    const inicios = [...erro.matchAll(/silence_start:\s*([\d.]+)/g)].map((m) =>
+      Number.parseFloat(m[1]),
+    );
+    const ultimo = inicios.at(-1);
+
+    if (ultimo === undefined || !Number.isFinite(ultimo)) return null;
+
+    /*
+     * Só corta se o silêncio final for grande o bastante para incomodar.
+     * E deixa 0,15s de rabo: o silencedetect marca o começo do silêncio,
+     * e cortar exatamente ali come o fim da última palavra.
+     */
+    const sobra = duracao - ultimo;
+    if (sobra < 0.6) return null;
+
+    return Math.min(ultimo + 0.15, duracao);
+  } catch {
+    return null;
+  }
+}
+
 /** Monta a pasta do projeto HyperFrames e devolve o caminho do MP4. */
 async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> {
   const assets = join(pasta, "assets");
@@ -144,9 +187,36 @@ async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> 
   const audio = join(assets, "narracao.mp3");
   await baixar(pedido.audioUrl, audio, "áudio");
 
-  const duracao = await duracaoEmSegundos(audio);
+  let duracao = await duracaoEmSegundos(audio);
   if (!duracao) {
     throw new Error("não consegui medir a duração da narração (ffprobe falhou)");
+  }
+
+  /*
+   * Corta o silêncio do fim. Os tempos das palavras vêm do alinhamento
+   * sobre este mesmo arquivo e são contados do início dele, então cortar
+   * só o fim não desloca nada — por isso o corte é aqui e não no começo.
+   */
+  const fim = await fimDaFala(audio, duracao);
+  if (fim !== null) {
+    const aparado = join(assets, "narracao-aparada.mp3");
+    const { codigo } = await executar("ffmpeg", [
+      "-v", "error", "-y",
+      "-i", audio,
+      "-t", fim.toFixed(3),
+      "-c", "copy",
+      aparado,
+    ]);
+
+    const medido = codigo === 0 ? await duracaoEmSegundos(aparado) : null;
+
+    // Só adota o aparado se ele realmente ficou menor e ainda tem fala.
+    if (medido && medido > 1 && medido < duracao) {
+      await copyFile(aparado, audio);
+      duracao = medido;
+    }
+
+    await rm(aparado, { force: true }).catch(() => {});
   }
 
   const cenas = cenasDasPalavras(pedido.palavras, duracao);
