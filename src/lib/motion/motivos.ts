@@ -57,16 +57,26 @@ function n(valor: number): string {
 /* Proporção — "7 em cada 10", "70%"                                   */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A grade das bolinhas. Vive fora do `marcacao` porque os tweens também
+ * precisam do raio: eles animam o atributo `r`, não a escala.
+ */
+function gradeDaProporcao(todo: number) {
+  const porLinha = todo > 6 ? Math.ceil(todo / 2) : todo;
+  const linhas = Math.ceil(todo / porLinha);
+  const passo = MOTIVO_LARGURA / porLinha;
+  const raio = Math.min(passo * 0.34, 46);
+  const alturaLinha = raio * 2.8;
+  const topo = (MOTIVO_ALTURA - alturaLinha * linhas) / 2 + raio;
+
+  return { porLinha, passo, raio, alturaLinha, topo };
+}
+
 const proporcao: Motivo = {
   id: "proporcao",
 
   marcacao: (p, { parte = 7, todo = 10 }) => {
-    const porLinha = todo > 6 ? Math.ceil(todo / 2) : todo;
-    const linhas = Math.ceil(todo / porLinha);
-    const passo = MOTIVO_LARGURA / porLinha;
-    const raio = Math.min(passo * 0.34, 46);
-    const alturaLinha = raio * 2.8;
-    const topo = (MOTIVO_ALTURA - alturaLinha * linhas) / 2 + raio;
+    const { porLinha, passo, raio, alturaLinha, topo } = gradeDaProporcao(todo);
 
     const bolas = Array.from({ length: todo }, (_, i) => {
       const cx = (i % porLinha) * passo + passo / 2;
@@ -84,6 +94,7 @@ const proporcao: Motivo = {
     // As cheias acendem uma a uma, no ritmo da fala; as vazias já estão lá.
     const janela = Math.min(duracao * 0.55, 1.6);
     const passo = parte > 1 ? janela / parte : 0;
+    const { raio } = gradeDaProporcao(todo);
 
     return Array.from({ length: todo }, (_, i) => {
       if (i >= parte) {
@@ -91,7 +102,16 @@ const proporcao: Motivo = {
           inicio + 0.1
         ).toFixed(3)});`;
       }
-      return `  tl.fromTo("#${p}b${i}", { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.34, ease: "back.out(1.8)", transformOrigin: "50% 50%", immediateRender: false }, ${(
+      /*
+       * Cresce pelo atributo `r`, não por `scale`. Escalar um <circle>
+       * com transformOrigin em porcentagem deixava a bolinha parada um
+       * raio acima e à esquerda do lugar — as cheias desalinhadas das
+       * vazias, que não têm tween de escala. Animar o raio não envolve
+       * transform nenhum, então não há origem para errar.
+       */
+      return `  tl.fromTo("#${p}b${i}", { attr: { r: 0 }, opacity: 0 }, { attr: { r: ${n(
+        raio,
+      )} }, opacity: 1, duration: 0.34, ease: "back.out(1.8)", immediateRender: false }, ${(
         inicio + 0.25 + i * passo
       ).toFixed(3)});`;
     }).join("\n");
@@ -197,6 +217,8 @@ const barras: Motivo = {
 /* Etapas — "primeiro", "depois", "o passo seguinte"                   */
 /* ------------------------------------------------------------------ */
 
+const RAIO_ETAPA = 42;
+
 const etapas: Motivo = {
   id: "etapas",
 
@@ -204,7 +226,7 @@ const etapas: Motivo = {
     const quantas = 3;
     const y = MOTIVO_ALTURA / 2;
     const passo = MOTIVO_LARGURA / quantas;
-    const raio = 42;
+    const raio = RAIO_ETAPA;
 
     return Array.from({ length: quantas }, (_, i) => {
       const cx = passo * i + passo / 2;
@@ -232,7 +254,12 @@ const etapas: Motivo = {
     for (let i = 0; i < quantas; i += 1) {
       const quando = inicio + 0.2 + (i * janela) / quantas;
       linhas.push(
-        `  tl.fromTo("#${p}c${i}", { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.36, ease: "back.out(2)", transformOrigin: "50% 50%", immediateRender: false }, ${quando.toFixed(
+        // Pelo raio, não por escala: ver a nota em `proporcao`.
+        `  tl.fromTo("#${p}c${i}", { attr: { r: ${n(
+          RAIO_ETAPA * 0.4,
+        )} }, opacity: 0 }, { attr: { r: ${n(
+          RAIO_ETAPA,
+        )} }, opacity: 1, duration: 0.36, ease: "back.out(2)", immediateRender: false }, ${quando.toFixed(
           3,
         )});`,
       );
@@ -251,6 +278,15 @@ const etapas: Motivo = {
 /* Alerta — "não é normal", "o risco", "cuidado"                       */
 /* ------------------------------------------------------------------ */
 
+/*
+ * O alerta precisa ter presença: com raio 92 o "!" saía do tamanho de um
+ * ícone num quadro de 1080 de largura, e o disco atrás dele, a 14% de
+ * opacidade, simplesmente não aparecia. A onda abre até 1,55× o raio
+ * para não estourar a altura da área do motivo.
+ */
+const RAIO_ALERTA = 128;
+const ABERTURA_ONDA = 1.55;
+
 const alerta: Motivo = {
   id: "alerta",
 
@@ -258,18 +294,28 @@ const alerta: Motivo = {
     const cx = MOTIVO_LARGURA / 2;
     const cy = MOTIVO_ALTURA / 2;
 
-    return `<circle id="${p}onda2" cx="${n(cx)}" cy="${n(cy)}" r="92" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
-          <circle id="${p}onda1" cx="${n(cx)}" cy="${n(cy)}" r="92" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
-          <circle id="${p}disco" cx="${n(cx)}" cy="${n(cy)}" r="92" fill="${DESTAQUE}" opacity="0.14" />
-          <path id="${p}sinal" d="M ${n(cx)} ${n(cy - 46)} L ${n(cx)} ${n(cy + 8)}" stroke="${DESTAQUE}" stroke-width="12" stroke-linecap="round" />
-          <circle id="${p}ponto" cx="${n(cx)}" cy="${n(cy + 40)}" r="8" fill="${DESTAQUE}" />`;
+    return `<circle id="${p}onda2" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
+          <circle id="${p}onda1" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
+          <circle id="${p}disco" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="${DESTAQUE}" opacity="0.14" />
+          <path id="${p}sinal" d="M ${n(cx)} ${n(cy - 64)} L ${n(cx)} ${n(cy + 11)}" stroke="${DESTAQUE}" stroke-width="17" stroke-linecap="round" />
+          <circle id="${p}ponto" cx="${n(cx)}" cy="${n(cy + 56)}" r="11" fill="${DESTAQUE}" />`;
   },
 
   tweens: (p, inicio, duracao) => {
     const linhas = [
-      `  tl.fromTo("#${p}disco", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 0.14, duration: 0.4, ease: "back.out(1.6)", transformOrigin: "50% 50%", immediateRender: false }, ${inicio.toFixed(
-        3,
-      )});`,
+      /*
+       * Pelo raio, não por escala: ver a nota em `proporcao`.
+       *
+       * E começa um pouco depois do início da cena, não nele: com o tween
+       * exatamente em t=inicio, o primeiro quadro da cena já é o estado
+       * "de" (disco invisível) — e quando a cena é a primeira, esse quadro
+       * é a miniatura do vídeo no feed, que sairia com o "!" solto.
+       */
+      `  tl.fromTo("#${p}disco", { attr: { r: ${n(
+        RAIO_ALERTA * 0.6,
+      )} }, opacity: 0 }, { attr: { r: ${RAIO_ALERTA} }, opacity: 0.14, duration: 0.4, ease: "back.out(1.6)", immediateRender: false }, ${(
+        inicio + 0.05
+      ).toFixed(3)});`,
       `  tl.fromTo("#${p}sinal", { scaleY: 0, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 0.3, ease: "power3.out", transformOrigin: "50% 0%", immediateRender: false }, ${(
         inicio + 0.18
       ).toFixed(3)});`,
@@ -287,7 +333,11 @@ const alerta: Motivo = {
     for (let i = 0; i < ondas; i += 1) {
       const quando = inicio + 0.3 + i * 1.3;
       linhas.push(
-        `  tl.fromTo("#${p}onda${(i % 2) + 1}", { scale: 0.8, opacity: 0.55 }, { scale: 1.9, opacity: 0, duration: 1.2, ease: "power2.out", transformOrigin: "50% 50%", immediateRender: false }, ${quando.toFixed(
+        `  tl.fromTo("#${p}onda${(i % 2) + 1}", { attr: { r: ${n(
+          RAIO_ALERTA * 0.8,
+        )} }, opacity: 0.55 }, { attr: { r: ${n(
+          RAIO_ALERTA * ABERTURA_ONDA,
+        )} }, opacity: 0, duration: 1.2, ease: "power2.out", immediateRender: false }, ${quando.toFixed(
           3,
         )});`,
       );
@@ -338,43 +388,23 @@ const comparacao: Motivo = {
 /* Repouso — nenhum argumento reconhecido                              */
 /* ------------------------------------------------------------------ */
 
-const BARRAS_REPOUSO = 16;
-
-/** Altura de cada barra: fórmula fixa, calculada na geração. */
-function alturaDaBarra(barra: number, passo: number): number {
-  const onda =
-    Math.sin(barra * 0.7 + passo * 1.3) * 0.34 +
-    Math.sin(barra * 1.9 - passo * 0.8) * 0.2 +
-    Math.sin(passo * 2.1) * 0.12;
-  return Number(Math.min(Math.max(0.5 + onda, 0.12), 1).toFixed(3));
-}
-
+/*
+ * Repouso não desenha nada, e isso é a regra do formato, não uma falta.
+ *
+ * Antes ele desenhava uma forma de onda animada. Ficava bonito e não
+ * dizia nada: uma forma de onda em "a boa notícia" é exatamente o enfeite
+ * aleatório que este banco existe para evitar. Quando nenhum motivo
+ * reconhece a forma da afirmação, a resposta honesta é não ilustrar — a
+ * cena fica só com o texto, que cresce para ocupar a faixa (ver
+ * `corpoDaFrase` em composicao.ts).
+ *
+ * Se muitas cenas caírem aqui, o conserto é ensinar um motivo novo, não
+ * devolver o enfeite.
+ */
 const repouso: Motivo = {
   id: "repouso",
-
-  marcacao: (p) => {
-    const vao = 14;
-    const largura = (MOTIVO_LARGURA - vao * (BARRAS_REPOUSO - 1)) / BARRAS_REPOUSO;
-
-    return Array.from({ length: BARRAS_REPOUSO }, (_, i) => {
-      const x = i * (largura + vao);
-      return `<rect id="${p}o${i}" x="${n(x)}" y="0" width="${n(largura)}" height="${n(
-        MOTIVO_ALTURA,
-      )}" rx="${n(largura / 2)}" fill="${DESTAQUE}" opacity="0.32" />`;
-    }).join("\n          ");
-  },
-
-  tweens: (p, inicio, duracao) => {
-    const PASSOS = 6;
-    return Array.from({ length: BARRAS_REPOUSO }, (_, i) => {
-      const quadros = Array.from({ length: PASSOS }, (_, q) => alturaDaBarra(i, q));
-      return `  tl.to("#${p}o${i}", { keyframes: { scaleY: [${quadros.join(
-        ", ",
-      )}], ease: "sine.inOut" }, duration: ${duracao.toFixed(
-        3,
-      )}, transformOrigin: "50% 50%" }, ${inicio.toFixed(3)});`;
-    }).join("\n");
-  },
+  marcacao: () => "",
+  tweens: () => "",
 };
 
 /* ------------------------------------------------------------------ */

@@ -60,13 +60,6 @@ const FAIXA_BASE = 840;
 const MARGEM_LATERAL = 200;
 
 /*
- * Uma cena não pode terminar junto com o fim do áudio: o runtime devolve a
- * cena para t=0 nos últimos instantes e o último quadro se perde. Sobra
- * folga no fim e o quadro final fica congelado até a narração acabar.
- */
-const FOLGA_FINAL = 0.4;
-
-/*
  * A linha de fecho precisa ficar legível. Se a narração acabar logo depois
  * dela, o filme estica além do áudio e segura o último quadro em silêncio
  * — o tempo de ler a chamada antes do vídeo cortar.
@@ -93,16 +86,28 @@ function ehNumero(palavra: string): boolean {
  * a faixa antiga, do dobro da altura, eles eram maiores — e o texto
  * escorria para baixo da zona segura, em cima dos botões do app.
  */
-function corpoDaFrase(palavras: Palavra[]): number {
+function corpoDaFrase(palavras: Palavra[], solo: boolean): number {
   const caracteres = palavras.reduce((soma, p) => soma + p.texto.length + 1, 0);
-  if (caracteres <= 40) return 84;
-  if (caracteres <= 70) return 68;
-  if (caracteres <= 110) return 56;
-  return 46;
+  const base =
+    caracteres <= 40 ? 84 : caracteres <= 70 ? 68 : caracteres <= 110 ? 56 : 46;
+
+  // Sem figura embaixo, o texto é tudo o que a cena tem: cresce para
+  // ocupar a faixa em vez de boiar no meio dela.
+  return solo ? Math.round(base * 1.2) : base;
 }
 
 function marcacaoDaCena(cena: Cena, indice: number): string {
-  const corpo = corpoDaFrase(cena.palavras);
+  const { motivo, dados } = motivoDaCena(cena);
+  const figura = motivo.marcacao(`m${indice}`, dados);
+
+  /*
+   * Cena sem figura é cena cujo argumento nenhum motivo sabe desenhar.
+   * Antes ela ganhava uma forma de onda genérica, que é exatamente o
+   * enfeite aleatório que este formato existe para não fazer: um desenho
+   * que não diz nada sobre a frase. Agora não desenha nada.
+   */
+  const solo = figura.trim() === "";
+  const corpo = corpoDaFrase(cena.palavras, solo);
 
   const palavras = cena.palavras
     .map((palavra, i) => {
@@ -110,8 +115,6 @@ function marcacaoDaCena(cena: Cena, indice: number): string {
       return `<span class="palavra${destaque}" id="c${indice}p${i}">${escapar(palavra.texto)}</span>`;
     })
     .join("\n            ");
-
-  const { motivo, dados } = motivoDaCena(cena);
 
   return `      <div
         class="clip cena"
@@ -126,9 +129,13 @@ function marcacaoDaCena(cena: Cena, indice: number): string {
               ${palavras}
             </p>
           </div>
-          <svg class="cena-motivo" viewBox="0 0 ${MOTIVO_LARGURA} ${MOTIVO_ALTURA}" fill="none">
-            ${motivo.marcacao(`m${indice}`, dados)}
-          </svg>
+          ${
+            solo
+              ? ""
+              : `<svg class="cena-motivo" viewBox="0 0 ${MOTIVO_LARGURA} ${MOTIVO_ALTURA}" fill="none">
+            ${figura}
+          </svg>`
+          }
         </div>
       </div>`;
 }
@@ -170,14 +177,25 @@ function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
    * Cada palavra entra no segundo em que é falada. É isto que faz o texto
    * acompanhar a voz, em vez de a frase inteira aparecer junto com a cena.
    */
+  /*
+   * O tempo nunca anda para trás. O alinhamento às vezes devolve uma
+   * palavra curta ("cada", "de") com início menor que o da anterior, e
+   * como cada palavra acende sozinha isso aparecia como uma palavra
+   * apagada no meio de uma frase já acesa — lê como defeito, não como
+   * animação.
+   */
+  let anterior = cena.inicio;
+
   cena.palavras.forEach((palavra, i) => {
-    const quando = Math.min(Math.max(palavra.inicio, cena.inicio), cena.fim - 0.12);
+    const bruto = Math.min(Math.max(palavra.inicio, cena.inicio), cena.fim - 0.12);
+    const quando = Math.max(bruto, anterior);
+    anterior = quando;
 
     // As palavras já faladas no frame 0 ficam no lugar, pelo mesmo motivo.
     if (abertura && quando <= 0.08) return;
 
     linhas.push(
-      `  tl.fromTo("#c${indice}p${i}", { opacity: 0.18, y: 10 }, { opacity: 1, y: 0, duration: 0.22, ease: "power2.out", immediateRender: false }, ${quando.toFixed(3)});`,
+      `  tl.fromTo("#c${indice}p${i}", { opacity: 0.28, y: 10 }, { opacity: 1, y: 0, duration: 0.22, ease: "power2.out", immediateRender: false }, ${quando.toFixed(3)});`,
     );
   });
 
@@ -209,21 +227,23 @@ export function gerarComposicao(entrada: EntradaMotion): string {
   const ultimaCena = entrada.cenas[entrada.cenas.length - 1];
   const ultimaPalavra = ultimaCena?.palavras[ultimaCena.palavras.length - 1];
   const duracaoFilme = ultimaPalavra
-    ? Math.max(duracao, ultimaPalavra.inicio + MINIMO_LINHA_FINAL + FOLGA_FINAL)
+    ? Math.max(duracao, ultimaPalavra.inicio + MINIMO_LINHA_FINAL)
     : duracao;
 
   const total = duracaoFilme.toFixed(3);
-  const fimSeguro = Math.max(duracaoFilme - FOLGA_FINAL, 0.5);
 
   /*
-   * Nenhuma cena encosta no fim do áudio. A última é o caso oposto: ela
-   * se estica até o fim do filme, senão some junto com a narração e a
-   * chamada fica no ar por tempo nenhum.
+   * A última cena vai até o fim do filme, exatamente como o fundo. Antes
+   * ela parava uma fração antes, por precaução contra o runtime devolver
+   * o clipe a t=0 no último instante — precaução errada: o #fundo sempre
+   * durou o filme inteiro e desenha o último quadro sem problema. O preço
+   * da precaução era meio segundo de tela preta no fim do reel, que é o
+   * pior lugar possível para um quadro vazio.
    */
   const cenas = entrada.cenas
     .map((cena, i, todas) => ({
       ...cena,
-      fim: i === todas.length - 1 ? fimSeguro : Math.min(cena.fim, fimSeguro),
+      fim: i === todas.length - 1 ? duracaoFilme : Math.min(cena.fim, duracaoFilme),
     }))
     .filter((cena) => cena.fim - cena.inicio > 0.2);
 
@@ -269,8 +289,36 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         inset: 0;
         background:
           radial-gradient(900px 900px at 50% 18%, rgba(255, 181, 71, 0.16), transparent 70%),
-          radial-gradient(700px 700px at 15% 85%, rgba(255, 181, 71, 0.08), transparent 70%),
+          radial-gradient(820px 820px at 18% 86%, rgba(255, 181, 71, 0.10), transparent 72%),
           var(--fundo);
+      }
+      /*
+       * O terço de baixo. Nada legível pode ir ali — abaixo de y=1260 o
+       * TikTok escreve a legenda e o @ por cima — mas preto liso faz o
+       * quadro parecer cortado. Então a composição desce: um arco amplo,
+       * com a borda acesa, que fecha o quadro por baixo sem disputar
+       * espaço com informação nenhuma.
+       */
+      #base {
+        position: absolute;
+        left: -520px;
+        right: -520px;
+        bottom: -780px;
+        height: 1380px;
+        border-radius: 50% 50% 0 0 / 40% 40% 0 0;
+        /*
+         * A borda acesa é o elemento; o preenchimento é só o que tira o
+         * preto liso de baixo dela. Com o preenchimento forte vira uma
+         * mancha marrom, que é pior que o vazio. Bem mais largo que o
+         * quadro para a curva ser um horizonte e não uma cúpula.
+         */
+        border-top: 3px solid rgba(255, 181, 71, 0.30);
+        background: radial-gradient(
+          58% 64% at 50% 0%,
+          rgba(255, 181, 71, 0.075),
+          rgba(255, 181, 71, 0.02) 48%,
+          transparent 72%
+        );
       }
       #grade {
         position: absolute;
@@ -333,6 +381,9 @@ export function gerarComposicao(entrada: EntradaMotion): string {
     >
       <div class="clip" id="fundo" data-start="0" data-duration="${total}" data-track-kind="graphics">
         <div id="grade"></div>
+        <!-- O arco sangra para fora do quadro de propósito: é o que faz a
+             curva ler como curva e não como uma faixa colada na borda. -->
+        <div id="base" data-layout-allow-overflow></div>
       </div>
 
 ${marcacao}
@@ -358,6 +409,7 @@ ${marcacao}
        * atrás do texto, e o check reclama de filme sem movimento.
        */
       tl.fromTo("#grade", { xPercent: 0, yPercent: 0 }, { xPercent: -3, yPercent: -4, duration: ${total}, ease: "none", immediateRender: false }, 0);
+      tl.fromTo("#base", { y: 34 }, { y: -34, duration: ${total}, ease: "none", immediateRender: false }, 0);
 
 ${tweens}
 
