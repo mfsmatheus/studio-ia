@@ -126,7 +126,7 @@ export const ICONES: Icone[] = [
   },
   {
     chave: "dumbbell",
-    termos: ["treino","academia","musculac","exercicio","forca","muscul"],
+    termos: ["treino","trein","treinament","academia","musculac","exercicio","forca","muscul"],
     desenho:
       "<path class=\"traco\" pathLength=\"100\" d=\"M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z\" /> <path class=\"traco\" pathLength=\"100\" d=\"m2.5 21.5 1.4-1.4\" /> <path class=\"traco\" pathLength=\"100\" d=\"m20.1 3.9 1.4-1.4\" /> <path class=\"traco\" pathLength=\"100\" d=\"M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z\" /> <path class=\"traco\" pathLength=\"100\" d=\"m9.6 14.4 4.8-4.8\" />",
   },
@@ -270,13 +270,13 @@ export const ICONES: Icone[] = [
   },
   {
     chave: "coins",
-    termos: ["moeda","centavo","troco","renda","comissao"],
+    termos: ["moeda","centavo","troco","renda","comissao","juro","juros"],
     desenho:
       "<path class=\"traco\" pathLength=\"100\" d=\"M13.744 17.736a6 6 0 1 1-7.48-7.48\" /> <path class=\"traco\" pathLength=\"100\" d=\"M15 6h1v4\" /> <path class=\"traco\" pathLength=\"100\" d=\"m6.134 14.768.866-.5 2 3.464\" /> <circle class=\"traco\" pathLength=\"100\" cx=\"16\" cy=\"8\" r=\"6\" />",
   },
   {
     chave: "credit-card",
-    termos: ["cartao","credito","debito","parcel","fatura"],
+    termos: ["cartao","credito","debito","parcel","fatura","divida","endivid"],
     desenho:
       "<rect class=\"traco\" pathLength=\"100\" width=\"20\" height=\"14\" x=\"2\" y=\"5\" rx=\"2\" /> <line class=\"traco\" pathLength=\"100\" x1=\"2\" x2=\"22\" y1=\"10\" y2=\"10\" /> <path class=\"traco\" pathLength=\"100\" d=\"M6 14h2\" />",
   },
@@ -306,7 +306,7 @@ export const ICONES: Icone[] = [
   },
   {
     chave: "receipt",
-    termos: ["nota fiscal","recibo","imposto","tributo","conta","boleto"],
+    termos: ["nota fiscal","recibo","imposto","tributo","boleto"],
     desenho:
       "<path class=\"traco\" pathLength=\"100\" d=\"M12 17V7\" /> <path class=\"traco\" pathLength=\"100\" d=\"M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8\" /> <path class=\"traco\" pathLength=\"100\" d=\"M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z\" />",
   },
@@ -372,7 +372,7 @@ export const ICONES: Icone[] = [
   },
   {
     chave: "message-circle",
-    termos: ["whatsapp","mensagem","conversa","chat","atendimento","comentario"],
+    termos: ["whatsapp","mensagem","conversa","chat","atendimento","comentario","coment"],
     desenho:
       "<path class=\"traco\" pathLength=\"100\" d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\" />",
   },

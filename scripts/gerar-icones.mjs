@@ -31,7 +31,7 @@ const MAPA = [
   ["bandage", ["ferida", "curativo", "machuc", "lesao", "cicatriz", "inflamac"]],
   ["droplet", ["sangue", "sangrament", "agua", "hidrat", "liquido", "suor", "saliva"]],
   ["thermometer", ["febre", "temperatura", "calor"]],
-  ["dumbbell", ["treino", "academia", "musculac", "exercicio", "forca", "muscul"]],
+  ["dumbbell", ["treino", "trein", "treinament", "academia", "musculac", "exercicio", "forca", "muscul"]],
   ["footprints", ["caminhada", "corrida", "passo", "andar", "correr", "pisada"]],
   ["apple", ["aliment", "comida", "dieta", "fruta", "nutri", "refeicao"]],
   ["salad", ["salada", "legume", "verdura", "vegetal", "fibra"]],
@@ -55,13 +55,19 @@ const MAPA = [
   ["file-text", ["contrato", "documento", "laudo", "relatorio", "peticao", "certidao", "clausula"]],
   ["briefcase", ["trabalho", "emprego", "carreira", "profiss", "negocio", "empregador"]],
   ["banknote", ["dinheiro", "reais", "pagamento", "pagar", "salario", "custo", "preco", "valor"]],
-  ["coins", ["moeda", "centavo", "troco", "renda", "comissao"]],
-  ["credit-card", ["cartao", "credito", "debito", "parcel", "fatura"]],
+  ["coins", ["moeda", "centavo", "troco", "renda", "comissao", "juro", "juros"]],
+  ["credit-card", ["cartao", "credito", "debito", "parcel", "fatura", "divida", "endivid"]],
   ["piggy-bank", ["poupanca", "economia", "economizar", "reserva", "guardar"]],
   ["wallet", ["carteira", "bolso", "orcamento"]],
   ["trending-up", ["crescimento", "cresce", "aumenta", "aumento", "subiu", "alta", "lucro", "rendiment"]],
   ["trending-down", ["queda", "caiu", "perda", "prejuizo", "baixa", "diminui", "reduz"]],
-  ["receipt", ["nota fiscal", "recibo", "imposto", "tributo", "conta", "boleto"]],
+  /*
+   * Sem "conta": a palavra é ambígua demais em pt-BR — conta bancária,
+   * conta de luz, "faça a conta", "conta comigo". Num roteiro que
+   * terminava em "salve esse vídeo e faça a conta" ela ganhava de
+   * "salve" e o fim do reel virava um boleto.
+   */
+  ["receipt", ["nota fiscal", "recibo", "imposto", "tributo", "boleto"]],
   ["calculator", ["calculo", "calcular", "somar", "simulac", "planilha"]],
   ["dog", ["cachorro", "cao", "caes", "pet", "filhote"]],
   ["cat", ["gato", "gatos", "felino"]],
@@ -72,7 +78,7 @@ const MAPA = [
   ["user", ["cliente", "usuario", "perfil", "candidato"]],
   ["phone", ["telefone", "ligac", "ligar", "contato"]],
   ["mail", ["email", "e-mail", "caixa de entrada"]],
-  ["message-circle", ["whatsapp", "mensagem", "conversa", "chat", "atendimento", "comentario"]],
+  ["message-circle", ["whatsapp", "mensagem", "conversa", "chat", "atendimento", "comentario", "coment"]],
   ["calendar", ["agenda", "agendar", "agende", "marcar", "marque", "marcac", "data", "semana", "compromisso"]],
   ["clock", ["hora", "horario", "minuto", "demora", "rapido", "espera", "prazo"]],
   ["map-pin", ["local", "endereco", "cidade", "regiao", "bairro", "onde"]],
