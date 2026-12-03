@@ -179,6 +179,50 @@ async function fimDaFala(arquivo: string, duracao: number): Promise<number | nul
   }
 }
 
+/*
+ * Encaixa os tempos das palavras no áudio que de fato existe.
+ *
+ * O alinhamento forçado da ElevenLabs às vezes devolve as últimas
+ * palavras DEPOIS do fim da fala. Medido num vídeo de produção: a voz
+ * acabava em 21,8s e a última palavra vinha marcada em 24,1s. Como nada
+ * no caminho conferia isso, o estrago se espalhava:
+ *
+ *  - o filme era dimensionado por `última palavra + a sobra de leitura`,
+ *    e terminava em 26,7s — quase 5 segundos de silêncio digital depois
+ *    da narração;
+ *  - a última frase ficava curta demais e a regra da cena órfã a juntava
+ *    com a anterior, virando um bloco de cinco linhas que engolia a
+ *    chamada e desenhava o motivo da frase errada;
+ *  - as palavras continuavam acendendo na tela com a voz já em silêncio.
+ *
+ * O conserto é uma regra só: se a última palavra passa do áudio, todos
+ * os tempos encolhem na mesma proporção. Encolher tudo, e não só o
+ * excesso, mantém o espaçamento relativo entre as palavras — elas
+ * acendem um pouco cedo, o que é bem menos visível do que acenderem no
+ * vazio.
+ */
+function ajustarAoAudio(palavras: Palavra[], duracao: number, videoId: string): Palavra[] {
+  const ultima = palavras.at(-1)?.inicio ?? 0;
+
+  // A folga existe para a última palavra ainda ter o que acender antes
+  // do áudio acabar.
+  const limite = duracao - 0.3;
+
+  if (limite <= 0 || ultima <= limite) return palavras;
+
+  const fator = limite / ultima;
+
+  console.warn(
+    `[motion] ${videoId}: alinhamento passa do áudio (última palavra em ${ultima.toFixed(
+      2,
+    )}s, áudio com ${duracao.toFixed(2)}s) — encolhendo os tempos em ${(
+      (1 - fator) * 100
+    ).toFixed(1)}%`,
+  );
+
+  return palavras.map((palavra) => ({ ...palavra, inicio: palavra.inicio * fator }));
+}
+
 /** Monta a pasta do projeto HyperFrames e devolve o caminho do MP4. */
 async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> {
   const assets = join(pasta, "assets");
@@ -219,7 +263,7 @@ async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> 
     await rm(aparado, { force: true }).catch(() => {});
   }
 
-  const cenas = cenasDasPalavras(pedido.palavras, duracao);
+  const cenas = cenasDasPalavras(ajustarAoAudio(pedido.palavras, duracao, pedido.videoId), duracao);
   if (cenas.length === 0) {
     throw new Error("o alinhamento da narração veio sem palavras");
   }

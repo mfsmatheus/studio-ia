@@ -65,8 +65,14 @@ const MARGEM_LATERAL = 200;
  * A linha de fecho precisa ficar legível. Se a narração acabar logo depois
  * dela, o filme estica além do áudio e segura o último quadro em silêncio
  * — o tempo de ler a chamada antes do vídeo cortar.
+ *
+ * Contado a partir do INÍCIO da última palavra, não do fim do áudio: é o
+ * que garante a chamada inteira na tela. Caiu de 2,6 para 2,0 porque esse
+ * trecho é silêncio puro, e num vertical ele é tempo em que a pessoa
+ * decide passar o dedo. Dois segundos leem uma chamada curta, que é o que
+ * o roteiro deve ter ali.
  */
-const MINIMO_LINHA_FINAL = 2.6;
+const MINIMO_LINHA_FINAL = 2.0;
 
 function escapar(texto: string): string {
   return texto
