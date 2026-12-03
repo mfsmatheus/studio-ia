@@ -47,13 +47,34 @@ export async function POST(request: NextRequest) {
 
   const supabase = createAdminClient();
 
+  /*
+   * Falha devolve o crédito. Antes isto era um update direto de status, e
+   * o usuário pagava por um vídeo que o n8n não entregou. A função faz as
+   * duas coisas numa transação e é idempotente — só age sobre vídeo ainda
+   * em 'processing' —, então um callback repetido não estorna duas vezes.
+   *
+   * fail_video_job_admin, e não fail_video_job: a original tira o dono de
+   * auth.uid(), que é nulo aqui, onde quem fala é a chave de serviço.
+   */
+  if (status === "failed") {
+    const { error: erroEstorno } = await supabase.rpc("fail_video_job_admin", {
+      p_video_id: videoId,
+      p_reason: typeof body.error_message === "string" ? body.error_message : null,
+    });
+
+    if (erroEstorno) {
+      return NextResponse.json({ error: erroEstorno.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ ok: true, video_id: videoId, status });
+  }
+
   const { data, error } = await supabase
     .from("videos")
     .update({
       status,
       final_video_url: finalVideoUrl,
-      error_message:
-        typeof body.error_message === "string" ? body.error_message : null,
+      error_message: null,
     })
     .eq("id", videoId)
     .select("id, user_id, status")

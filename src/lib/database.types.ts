@@ -124,6 +124,16 @@ export type Database = {
         Args: { p_video_id: string; p_reason?: string | null };
         Returns: undefined;
       };
+      /*
+       * A mesma coisa sem auth.uid(): o dono sai da linha do vídeo. É a que
+       * o servidor chama, porque nas rotas quem fala é a chave de serviço e
+       * ali auth.uid() é nulo. Só service_role tem execute.
+       */
+      fail_video_job_admin: {
+        Args: { p_video_id: string; p_reason?: string | null };
+        /** false quando o vídeo já não estava em 'processing' (nada a estornar). */
+        Returns: boolean;
+      };
       apply_asaas_payment: {
         Args: {
           p_event_id: string;

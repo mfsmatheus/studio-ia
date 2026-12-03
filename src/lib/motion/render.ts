@@ -22,7 +22,25 @@ import { cenasDasPalavras } from "./roteiro";
  */
 
 const TEMPO_LIMITE_DOWNLOAD_MS = 120_000;
-const TEMPO_LIMITE_RENDER_MS = 15 * 60_000;
+/*
+ * Teto do render, e ele precisa caber a ESPERA NA FILA junto.
+ *
+ * Medido em produção: o servidor gasta uns 13 segundos por segundo de
+ * vídeo. Com o roteiro limitado a 400 caracteres, o vídeo mais longo dá
+ * uns 30 segundos, ou seja uns 6 minutos de render. Sozinho sobra muita
+ * margem.
+ *
+ * Só que o CLI enfileira: dois Chromes capturando ao mesmo tempo brigam
+ * por CPU com o site, então o segundo pedido espera o primeiro acabar —
+ * e essa espera corre dentro deste mesmo cronômetro, porque o processo
+ * já foi iniciado. Com 15 minutos, três pedidos simultâneos matavam o
+ * terceiro. Trinta cobrem cinco na fila, que é folga suficiente para o
+ * volume que isto tem hoje.
+ *
+ * Quando passar disso, o conserto não é aumentar o número: é fila de
+ * verdade, com o trabalho esperando fora do processo de render.
+ */
+const TEMPO_LIMITE_RENDER_MS = 30 * 60_000;
 const TAMANHO_MAXIMO_BYTES = 300 * 1024 * 1024;
 const VALIDADE_URL_SEGUNDOS = 60 * 60 * 24 * 365;
 
@@ -215,12 +233,30 @@ export async function renderizarMotion(pedido: PedidoMotion): Promise<void> {
     const motivo = causa instanceof Error ? causa.message : "erro desconhecido";
 
     /*
-     * fail_video_job, não um update direto: ela devolve o crédito além de
-     * marcar o vídeo. Um render que falhou não pode custar ao usuário.
+     * fail_video_job_admin, não um update direto: ela devolve o crédito
+     * além de marcar o vídeo. Um render que falhou não pode custar ao
+     * usuário.
+     *
+     * E não a fail_video_job original: aquela tira o dono do vídeo de
+     * auth.uid(), que é nulo aqui — este código roda com a chave de
+     * serviço, sem sessão de usuário. Ela levantava NAO_AUTENTICADO, o
+     * erro era engolido logo abaixo, e o crédito nunca voltava.
      */
-    await supabase
-      .rpc("fail_video_job", { p_video_id: pedido.videoId, p_reason: motivo })
-      .then(() => undefined, () => undefined);
+    try {
+      const { error: erroEstorno } = await supabase.rpc("fail_video_job_admin", {
+        p_video_id: pedido.videoId,
+        p_reason: motivo,
+      });
+
+      if (erroEstorno) {
+        console.error(
+          `[motion] ${pedido.videoId}: render falhou (${motivo}) e o estorno também — ${erroEstorno.message}`,
+        );
+      }
+    } catch (falha) {
+      // Não pode lançar: quem chamou já respondeu ao n8n e foi embora.
+      console.error(`[motion] ${pedido.videoId}: não consegui registrar a falha`, falha);
+    }
   } finally {
     await rm(pasta, { recursive: true, force: true }).catch(() => {});
   }
