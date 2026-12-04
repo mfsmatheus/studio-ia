@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { optionalEnv } from "@/lib/env";
+import { ESPERA_CURTA, guardarVideo } from "@/lib/supabase/guardar-video";
 import { createAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -26,7 +27,6 @@ import { createAdminClient } from "@/lib/supabase/server";
 
 const TEMPO_LIMITE_DOWNLOAD_MS = 120_000;
 const TAMANHO_MAXIMO_BYTES = 300 * 1024 * 1024;
-const VALIDADE_URL_SEGUNDOS = 60 * 60 * 24 * 365;
 
 async function baixar(url: string, destino: string, rotulo: string) {
   const resposta = await fetch(url, {
@@ -191,30 +191,15 @@ export async function POST(request: NextRequest) {
 
     const supabase = createAdminClient();
 
-    const { error: erroUpload } = await supabase.storage
-      .from("avatars")
-      .upload(caminho, final, { contentType: "video/mp4", upsert: true });
-
-    if (erroUpload) {
-      return NextResponse.json(
-        { error: `falha ao guardar o vídeo: ${erroUpload.message}` },
-        { status: 500 },
-      );
-    }
-
-    const { data: assinada, error: erroAssinatura } = await supabase.storage
-      .from("avatars")
-      .createSignedUrl(caminho, VALIDADE_URL_SEGUNDOS);
-
-    if (erroAssinatura || !assinada) {
-      return NextResponse.json(
-        { error: `falha ao liberar o vídeo: ${erroAssinatura?.message}` },
-        { status: 500 },
-      );
-    }
+    /*
+     * Espera curta, não a padrão: aqui o n8n está pendurado no HTTP
+     * esperando esta resposta, e os 85 segundos do caminho do motion
+     * estourariam o timeout dele.
+     */
+    const url = await guardarVideo(supabase, caminho, final, ESPERA_CURTA);
 
     return NextResponse.json({
-      video_url: assinada.signedUrl,
+      video_url: url,
       bytes: final.byteLength,
     });
   } catch (causa) {

@@ -41,7 +41,13 @@ export function VideoCard({ video }: { video: Video }) {
                 </p>
               </>
             ) : (
-              <p className="text-xs font-medium leading-relaxed text-muted">
+              /* `line-clamp` e `break-words` são cinto de segurança, não
+                  enfeite: `error_message` já chegou aqui com 600 caracteres
+                  de JSON da Cloudflare, sem um espaço onde quebrar, e o texto
+                  saiu pelos dois lados do card. A origem está tapada em
+                  src/lib/supabase/guardar-video.ts, mas as linhas que
+                  falharam antes continuam no banco. */
+              <p className="line-clamp-6 break-words text-xs font-medium leading-relaxed text-muted">
                 {video.error_message ?? "A geração falhou. O crédito foi devolvido ao seu saldo."}
               </p>
             )}

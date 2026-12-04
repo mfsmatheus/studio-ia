@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { optionalEnv } from "@/lib/env";
+import { FalhaVisivel, guardarVideo } from "@/lib/supabase/guardar-video";
 import { createAdminClient } from "@/lib/supabase/server";
 
 import { gerarComposicao, type Palavra } from "./composicao";
@@ -44,7 +45,6 @@ const TEMPO_LIMITE_DOWNLOAD_MS = 120_000;
  */
 const TEMPO_LIMITE_RENDER_MS = 30 * 60_000;
 const TAMANHO_MAXIMO_BYTES = 300 * 1024 * 1024;
-const VALIDADE_URL_SEGUNDOS = 60 * 60 * 24 * 365;
 
 /*
  * O gsap que a composição carrega. Em desenvolvimento ele vem do
@@ -386,26 +386,32 @@ export async function renderizarMotion(pedido: PedidoMotion): Promise<void> {
     const mp4 = await readFile(saida);
     const caminho = `${pedido.userId}/motion-${pedido.videoId}.mp4`;
 
-    const { error: erroUpload } = await supabase.storage
-      .from("avatars")
-      .upload(caminho, mp4, { contentType: "video/mp4", upsert: true });
-
-    if (erroUpload) throw new Error(`falha ao guardar o vídeo: ${erroUpload.message}`);
-
-    const { data: assinada, error: erroAssinatura } = await supabase.storage
-      .from("avatars")
-      .createSignedUrl(caminho, VALIDADE_URL_SEGUNDOS);
-
-    if (erroAssinatura || !assinada) {
-      throw new Error(`falha ao liberar o vídeo: ${erroAssinatura?.message}`);
-    }
+    const url = await guardarVideo(supabase, caminho, mp4);
 
     await supabase
       .from("videos")
-      .update({ status: "completed", final_video_url: assinada.signedUrl, error_message: null })
+      .update({ status: "completed", final_video_url: url, error_message: null })
       .eq("id", pedido.videoId);
   } catch (causa) {
-    const motivo = causa instanceof Error ? causa.message : "erro desconhecido";
+    /*
+     * O que o usuário lê e o que eu leio são coisas diferentes. `motivo`
+     * vai para `error_message`, que aparece no card: só frase escrita
+     * para ele. O detalhe técnico — stderr do ffmpeg, corpo de um 5xx da
+     * Cloudflare — vai para o log. Antes era tudo a mesma coisa, e um
+     * vídeo que falhou no upload mostrou 600 caracteres de JSON da
+     * Cloudflare no lugar do filme.
+     */
+    const tecnico = causa instanceof FalhaVisivel
+        ? causa.detalhe
+        : causa instanceof Error
+          ? causa.message
+          : String(causa);
+    const motivo =
+      causa instanceof FalhaVisivel
+        ? causa.message
+        : "Não consegui terminar este vídeo. O crédito voltou para o seu saldo — tente de novo.";
+
+    console.error(`[motion] ${pedido.videoId}: render falhou — ${tecnico}`);
 
     /*
      * fail_video_job_admin, não um update direto: ela devolve o crédito
