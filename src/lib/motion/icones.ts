@@ -259,7 +259,7 @@ export const ICONES: Icone[] = [
   },
   {
     chave: "file-text",
-    termos: ["contrato","documento","laudo","relatorio","peticao","certidao","clausula"],
+    termos: ["contrato","documento","laudo","relatorio","peticao","certidao","clausula","matricula","escritura"],
     desenho:
       "<path class=\"traco\" pathLength=\"100\" d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path class=\"traco\" pathLength=\"100\" d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path class=\"traco\" pathLength=\"100\" d=\"M10 9H8\" /> <path class=\"traco\" pathLength=\"100\" d=\"M16 13H8\" /> <path class=\"traco\" pathLength=\"100\" d=\"M16 17H8\" />",
   },

@@ -837,6 +837,27 @@ const MOTIVOS: Record<string, Motivo> = {
 };
 
 /** Abaixo disto o radical casa só com a palavra inteira ("sol", não "soltar"). */
+/*
+ * Termos que terminam como infinitivo mas são substantivo. Sem esta
+ * lista, "celular" e "andar" perderiam a disputa para qualquer outro
+ * substantivo da frase, que é exatamente o contrário do que a regra
+ * abaixo quer.
+ */
+const FALSOS_VERBOS = new Set([
+  "acucar",
+  "andar",
+  "celular",
+  "hereditar",
+  "lar",
+  "molar",
+  "ocular",
+  "solar",
+]);
+
+function pareceVerbo(termo: string): boolean {
+  return !termo.includes(" ") && /(ar|er|ir)$/.test(termo) && !FALSOS_VERBOS.has(termo);
+}
+
 const MINIMO_RADICAL = 4;
 
 /** Quanto a palavra pode passar do radical: "dente" pega "dentes", não "dentista". */
@@ -879,16 +900,21 @@ function iconeDoTexto(texto: string): Icone | null {
       if (!exato && !flexionado) continue;
 
       /*
-       * Palavra inteira ganha de radical, mesmo sendo mais curta — e é por
-       * isso que o desempate tem dois níveis em vez de só o comprimento.
+       * Três níveis, não um comprimento: substantivo inteiro > verbo
+       * inteiro > radical.
        *
-       * "Peça o índice por escrito antes de entregar a CHAVE" virava um
-       * caminhão de entrega: "entrega" (7 letras) casava flexionado com
-       * "entregar" e passava na frente de "chave" (5), que estava escrito
-       * ali, exatamente assim. Acertar a palavra inteira é evidência mais
-       * forte do que acertar o começo dela.
+       * O radical perde porque "Peça o índice por escrito antes de
+       * entregar a CHAVE" virava um caminhão de entrega: "entrega" (7
+       * letras) casava flexionado com "entregar" e passava na frente de
+       * "chave" (5), escrita ali exatamente assim.
+       *
+       * E o verbo perde porque "Cuidado: comprar IMÓVEL sem ler a
+       * MATRÍCULA" virava um carrinho de supermercado: "comprar" (7)
+       * ganhava de "imovel" (6) só por ser mais longa. Quando a frase diz
+       * a coisa e a ação, o desenho é a coisa — o carrinho dizia
+       * "compras", que é o oposto do aviso.
        */
-      const nivel = exato ? 1 : 0;
+      const nivel = exato ? (pareceVerbo(termo) ? 1 : 2) : 0;
 
       if (nivel > melhorNivel || (nivel === melhorNivel && termo.length > tamanho)) {
         melhor = icone;
@@ -995,6 +1021,26 @@ const ENFEITES =
   /^(?:o|a|os|as|um|uma|uns|umas|de|do|da|dos|das|no|na|nos|nas|ao|aos|em|seu|sua|seus|suas|meu|minha)\s+/;
 
 /*
+ * Conector no FIM do item. "Ela mostra penhora, usufruto e inventário
+ * que nenhum anúncio mostra" saiu em produção com a terceira barra
+ * escrita "Inventário que" — a mesma classe de erro que a pílula de
+ * chamada já tinha tido com "COMENTA AQUI SE QUER O", e que eu não tinha
+ * trazido para cá.
+ */
+const CAUDA =
+  /^(?:que|quem|qual|quais|cujo|cuja|cujos|cujas|onde|quando|como|e|ou|mas|de|do|da|dos|das|em|no|na|nos|nas|ao|aos|a|o|os|as|por|para|pra|com|sem|se|ate|desde|sobre)$/;
+
+/** Tira conector do fim do item, mantendo ao menos uma palavra. */
+function semCauda(item: string): string {
+  const partes = item.split(/\s+/);
+  while (partes.length > 1 && CAUDA.test(normalizar(partes[partes.length - 1]))) {
+    partes.pop();
+  }
+
+  return partes.join(" ");
+}
+
+/*
  * Palavra que não começa item de lista. É o que separa enumeração de
  * verdade ("penhora, usufruto e inventário") de uma frase que só tem
  * vírgula e "e" no meio ("olha o preço, muito alto e fora do mercado",
@@ -1032,7 +1078,7 @@ function itensDaLista(bruto: string, texto: string): string[] | null {
   const ultimo = primeirasPalavras(bruto.slice(virgula + 1 + emenda.index + emenda[0].length), 2);
 
   const itens = [primeiro, ...meio.split(/[,;]/), ultimo]
-    .map((item) => primeirasPalavras(item.trim().replace(ENFEITES, ""), 2))
+    .map((item) => semCauda(primeirasPalavras(item.trim().replace(ENFEITES, ""), 2)))
     .filter(Boolean);
 
   if (itens.length < 3 || itens.length > 4) return null;
