@@ -1,77 +1,87 @@
 # O ramo do n8n que faz o formato palco
 
-`ramo-palco.json` é um workflow importável. Não é o fluxo inteiro: é o
-pedaço que começa **depois** que a narração já foi sintetizada e já está
-no Storage, e termina chamando o render do app.
+`ramo-palco.json` são os **nós novos** do workflow "Studio IA — 2. Gerar
+Vídeo". Não é um workflow inteiro: abra o fluxo, dê Ctrl+V com o
+conteúdo do arquivo na área de trabalho do n8n e os cinco nós aparecem
+já ligados entre si. Faltam duas ligações à mão, abaixo.
 
-Importe em **Workflows → ... → Import from File**, depois recorte os nós
-para dentro do fluxo que já existe.
+## A descoberta que simplificou tudo
 
-## Onde ele se encaixa
+O clone **não usa HeyGen**. Usa `fal-ai/sync-lipsync` com o
+`base_video_url` do onboarding e a narração — e o MP4 que sai dali já é
+a pessoa falando o roteiro. *Isso é o avatar.*
 
-O app manda para `N8N_WEBHOOK_GENERATE_VIDEO`:
-
-```
-{ video_id, user_id, video_type, title, category, topic, script,
-  voice_id, base_video_url, callback_url }
-```
-
-`video_type` agora pode valer `palco`. O Switch que hoje separa
-`clone` / `broll` / `motion` ganha uma saída a mais.
-
-O palco é o ramo do motion **mais** a geração do avatar:
+Então o palco não precisa de API nova, nem de `avatar_id`, nem de nó de
+upload. É o ramo do clone até o vídeo sair, mais o alinhamento do
+motion, e o MP4 do fal.ai entra em `avatar_url`.
 
 ```
-TTS ElevenLabs (voice_id) ──> MP3 no Storage ──> audio_url
-                                                    │
-                        ┌───────────────────────────┴───────────────┐
-                        │                                           │
-              forced-alignment                              HeyGen /v3/videos
-              (words[] com start)                           (audio_url, avatar_id)
-                        │                                           │
-                        └──────────────> Juntar <───────────────────┘
-                                            │
-                              POST /api/render/motion
-                      { video_id, user_id, audio_url, words, avatar_url }
+Qual formato? ──(palco)──> Enviar ao fal.ai ──> [o laço de espera que já existe]
+                                                          │
+                                                   Veio video?
+                                                          │ (true)
+                                                     E palco?
+                                          (false) ────┴──── (true)
+                                  Avisar o app (pronto)   Baixar narracao (palco)
+                                                                   │
+                                                          Alinhar narracao (palco)
+                                                                   │
+                                                           Renderizar palco
+                                              POST /api/render/motion com avatar_url
 ```
 
-## A regra que não pode ser quebrada
+## As duas ligações à mão
 
-**O avatar tem que sair da MESMA narração que produziu `words`.**
+1. **No nó `Qual formato?`**, adicione uma quarta regra: `video_type`
+   igual a `palco`, output renomeado para `palco`. Ligue essa saída na
+   entrada do **`Enviar ao fal.ai`** — o mesmo nó que o clone usa. Todo
+   o laço de espera, o timeout de 60 voltas e o `Veio video?` passam a
+   servir aos dois.
 
-Por isso o nó da HeyGen manda `audio_url` e nunca `script`. Se mandar
-`script`, a HeyGen sintetiza voz própria: o vídeo fica com um áudio e a
-legenda com os tempos de outro, e a boca anda fora da palavra. A rota
-`/api/render/motion` recebe uma URL e confia — não tem como conferir
-isso do lado do app.
+2. **Entre `Veio video?` e `Avisar o app (pronto)`**: desfaça essa
+   ligação e ponha o `E palco?` no meio. Saída *false* vai para o
+   `Avisar o app (pronto)` (clone, como hoje), saída *true* desce para o
+   `Baixar narracao (palco)`.
 
-Os dois campos são mutuamente exclusivos na API da HeyGen.
+Nenhum nó existente muda de parâmetro. Só o Switch ganha uma regra.
 
-## Credenciais
+## O que não pode mudar
 
-Cada nó HTTP está com `genericCredentialType` + `httpHeaderAuth` e **sem
-credencial escolhida** — de propósito, para não ter chave neste
-arquivo. Escolha no dropdown:
+O alinhamento roda sobre a **mesma** narração (`Preparar.audio_url`) que
+foi para o lipsync. Se um dia os dois lerem áudios diferentes, a legenda
+anda fora da boca e não há conserto do lado do app: a rota
+`/api/render/motion` recebe URLs e confia.
 
-| Nó | Header |
-| --- | --- |
-| Alinhamento forcado | `xi-api-key` (a mesma do TTS) |
-| HeyGen: gerar / HeyGen: status | `X-Api-Key` |
-| Chamar o render | `x-webhook-secret` = `N8N_CALLBACK_SECRET` |
+Por isso o `Baixar narracao (palco)` lê `$('Preparar').first().json.audio_url`
+e não refaz a síntese.
 
-## O que falta decidir
+## Falha
 
-- **`avatar_id`.** O `Campos do palco` espera um. De onde ele vem
-  depende de como o ramo do clone trata o `base_video_url` hoje: se já
-  cria um Photo Avatar reutilizável, é o mesmo id e basta guardá-lo no
-  perfil. Se cria um talking photo descartável por vídeo, esse pedaço
-  entra antes deste ramo.
-- **Falha da HeyGen.** O `Pronto?` só trata `completed`. Um `failed`
-  hoje volta para a espera para sempre e o vídeo fica preso em
-  "renderizando". Precisa de uma saída que chame `fail_video_job` —
-  mesmo tratamento que os outros ramos já dão.
+Os três nós novos saem com `onError: continueErrorOutput` e a saída de
+erro vai para o `Avisar o app (erro)`, igual a todos os outros. O
+`Renderizar palco` termina sem avisar nada na saída de sucesso — como o
+`Renderizar animacao` — porque a rota responde 202 e quem marca o vídeo
+como pronto é o app.
+
+A armadilha do fal.ai (job que falha volta `COMPLETED` sem `video.url`)
+já está coberta: o palco entra depois do `Veio video?`.
+
+## O que ainda não foi visto com mídia de verdade
+
+- **Duração.** O filme passa a ter a duração do MP4 do fal.ai, não a da
+  narração. Com `sync_mode: 'loop'` elas batem, mas é a primeira vez que
+  esse número manda no render.
 - **Enquadramento.** O cartão do avatar é 1160×980 com `object-fit:
-  cover`. Um 9:16 entra cortado em cima e embaixo, e o rosto cai na
-  parte de cima do cartão. Se no primeiro render de verdade a cabeça
-  sair cortada, o conserto é um `object-position` no `#avatar` — mas é
-  ajuste para fazer olhando o quadro, não no escuro.
+  cover`. O vídeo base do onboarding é gravado no celular, então deve
+  ser 9:16 e entra cortado em cima e embaixo — pela conta o rosto cai na
+  parte de cima do cartão. Se sair cortado, o conserto é um
+  `object-position` no `#avatar`, feito olhando o quadro.
+- **Custo.** O palco paga o mesmo lipsync do clone (~US$ 0,20) mais o
+  render no servidor. Cobra 5 créditos; o clone cobra 4.
+
+## Segredos
+
+O `Config` do fluxo guarda as cinco chaves em texto puro no próprio nó,
+então **o export do workflow carrega todas elas**. Se precisar mandar o
+fluxo para alguém, esvazie o `Config` antes — ou troque os seis valores
+por credenciais do n8n, que o export não leva.
