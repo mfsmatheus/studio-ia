@@ -20,7 +20,7 @@ import {
   MOTIVO_X,
 } from "./motivos";
 import { cenarioPorId, type CenarioId } from "./cenarios";
-import { comAlfa, lookPorId, type LookId } from "./looks";
+import { comAlfa, facesDoLook, lookPorId, type Cores, type LookId } from "./looks";
 
 /** Uma palavra e o segundo em que ela é falada. */
 export type Palavra = { texto: string; inicio: number };
@@ -390,10 +390,33 @@ function marcacaoDaCena(
       </div>`;
 }
 
-function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
+function tweensDaCena(
+  cena: Cena,
+  indice: number,
+  ultima: boolean,
+  face: Cores,
+): string {
   const linhas: string[] = [];
   const duracao = cena.fim - cena.inicio;
   const inicio = cena.inicio.toFixed(3);
+
+  /*
+   * A face da cena. Trocar as três variáveis no `html` repinta tudo de
+   * uma vez — texto, etiqueta, pílula, preenchimento dos motivos e a
+   * última camada do cenário, que é `var(--fundo)`. É o que faz a troca
+   * sair coerente em vez de meia pintada.
+   *
+   * `fromTo` de valor CONSTANTE cobrindo a cena inteira, não `set`: o
+   * set de duração zero não é reaplicado quando a cauda do filme é
+   * redesenhada, e o filme inteiro sairia na face da última cena. Com o
+   * valor igual nas duas pontas a troca é corte seco, sem mistura.
+   * Conferido por snapshot antes de escrever isto: a custom property
+   * sobrevive ao seek.
+   */
+  const cores = `"--fundo": "${face.fundo}", "--texto": "${face.texto}", "--destaque": "${face.destaque}"`;
+  linhas.push(
+    `  tl.fromTo("html", { ${cores} }, { ${cores}, duration: ${duracao.toFixed(3)}, ease: "none", immediateRender: false }, ${inicio});`,
+  );
 
   /*
    * A primeira cena não entra com fade: o frame 0 é a miniatura do vídeo
@@ -462,11 +485,19 @@ function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
    * animação.
    */
   let anterior = cena.inicio;
-
-  cena.palavras.forEach((palavra, i) => {
+  /*
+   * Os tempos saem antes do laço porque a caixa do karaokê precisa saber
+   * onde a PRÓXIMA palavra começa: ela acende numa e apaga na outra.
+   */
+  const quandos = cena.palavras.map((palavra) => {
     const bruto = Math.min(Math.max(palavra.inicio, cena.inicio), cena.fim - 0.12);
     const quando = Math.max(bruto, anterior);
     anterior = quando;
+    return quando;
+  });
+
+  cena.palavras.forEach((palavra, i) => {
+    const quando = quandos[i];
 
     // As palavras já faladas no frame 0 ficam no lugar, pelo mesmo motivo.
     if (abertura && quando <= 0.08) return;
@@ -495,6 +526,50 @@ function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
     linhas.push(
       `  tl.fromTo("#c${indice}p${i}", { opacity: 0.28, y: 10 }, { opacity: 1, y: 0, duration: 0.22, ease: "power2.out", immediateRender: false }, ${quando.toFixed(3)});`,
     );
+
+    /*
+     * A caixa do karaokê: a palavra que está sendo dita AGORA senta num
+     * retângulo do destaque, e sai dele quando a próxima começa. Antes a
+     * palavra só acendia e ficava acesa — no fim da cena a frase inteira
+     * está igual e nada mais se move.
+     *
+     * Texto na cor do fundo dentro da caixa. Contraste garantido de
+     * graça: o piso de 5:1 entre destaque e fundo que o look já promete
+     * é o mesmo par, trocado de lado.
+     *
+     * O `padding` vive no CSS da palavra, sempre, mesmo sem caixa. Posto
+     * junto com a cor ele mudaria a largura da palavra no meio da frase
+     * e empurraria a linha inteira a cada sílaba.
+     */
+    const sai = Math.min(quandos[i + 1] ?? cena.fim, cena.fim);
+    const repouso = ehNumero(palavra.texto) ? face.destaque : face.texto;
+    const vazio = comAlfa(face.destaque, 0);
+
+    /*
+     * `steps(1)`, e isso é o conserto de um defeito que eu mesmo fiz. A
+     * caixa entrando por fade cruzava um estado ilegível: fundo a meio
+     * caminho do âmbar e letra a meio caminho do escuro se encontravam
+     * no meio e a palavra sumia — o audit de contraste pegou um "A" em
+     * 1,34:1. Luz sobre âmbar não tem contraste em NENHUM ponto do
+     * meio do caminho, então não existe fade que salve: o par fundo e
+     * cor tem que virar de uma vez.
+     *
+     * Duração 0,04 em vez de zero porque `set` não é reaplicado quando
+     * a cauda do filme é redesenhada. Com `steps(1)` o valor segura e
+     * pula no fim: um quadro de atraso, nenhum quadro ruim.
+     *
+     * E ela apaga ANTES de a próxima acender. Saindo junto, as duas
+     * dividiam o quadro e a frase ficava com dois realces.
+     */
+    const apaga = Math.max(quando + 0.08, sai - 0.04);
+    const corte = `duration: 0.04, ease: "steps(1)"`;
+
+    if (sai - quando > 0.12) {
+      linhas.push(
+        `  tl.fromTo("#c${indice}p${i}", { backgroundColor: "${vazio}", color: "${repouso}" }, { backgroundColor: "${face.destaque}", color: "${face.fundo}", ${corte}, immediateRender: false }, ${quando.toFixed(3)});`,
+        `  tl.to("#c${indice}p${i}", { backgroundColor: "${vazio}", color: "${repouso}", ${corte} }, ${apaga.toFixed(3)});`,
+      );
+    }
   });
 
   const { motivo, dados } = motivoDaCena(cena);
@@ -572,13 +647,20 @@ export function gerarComposicao(entrada: EntradaMotion): string {
     }))
     .filter((cena) => cena.fim - cena.inicio > 0.2);
 
+  /*
+   * A cena alterna entre as faces do look. Alternar, e não sortear: o
+   * gerador é determinístico por contrato, e um ciclo de duas já dá a
+   * troca a cada 3 ou 4 segundos que o formato não tinha.
+   */
+  const faces = facesDoLook(look);
+
   const faisca = fagulhasDoFilme(duracaoFilme);
   const fagulhas = faisca.marcacao;
   const marcacao = cenas
     .map((cena, i) => marcacaoDaCena(cena, i, i === cenas.length - 1, etiqueta))
     .join("\n");
   const tweens = cenas
-    .map((cena, i) => tweensDaCena(cena, i, i === cenas.length - 1))
+    .map((cena, i) => tweensDaCena(cena, i, i === cenas.length - 1, faces[i % faces.length]))
     .join("\n");
 
   return `<!doctype html>
@@ -775,7 +857,17 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         line-height: 1.18;
         letter-spacing: -0.02em;
       }
-      .palavra { display: inline-block; margin: 0 0.16em 0 0; }
+      /*
+       * O padding fica aqui e é permanente: a caixa do karaokê só pinta
+       * um fundo que já tinha o espaço reservado. Se ele entrasse junto
+       * com a cor, cada palavra dita empurraria a linha de lado.
+       */
+      .palavra {
+        display: inline-block;
+        margin: 0 0.16em 0 0;
+        padding: 0 0.1em;
+        border-radius: 0.1em;
+      }
       .palavra--destaque { color: var(--destaque); }
 
     </style>
