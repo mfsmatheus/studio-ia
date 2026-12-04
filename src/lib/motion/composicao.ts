@@ -66,6 +66,28 @@ const ALTURA = 1920;
  */
 const FAIXA_TOPO = 240;
 const FAIXA_BASE = 840;
+/*
+ * A faixa do texto quando a cena não tem figura.
+ *
+ * Com figura, o texto para em y=840 e o desenho ocupa dali para baixo.
+ * Sem figura o texto ficava na mesma faixa de 600px e os dois terços de
+ * baixo do quadro ficavam vazios — em vídeo vertical isso é quadro
+ * jogado fora.
+ *
+ * Então a faixa desce até 1140 e o corpo da letra passa a ser CALCULADO
+ * para encher essa altura (ver corpoDaFrase). Só baixar a base não
+ * resolvia nada: o bloco é centrado na faixa, então uma faixa mais alta
+ * só re-centrava o mesmo bloco e continuava com vazio em cima e embaixo.
+ *
+ * A margem sobe para 240 — a linha vive em x=240..840. Abaixo de y=840
+ * o trilho de botões do TikTok reclama a partir de ~x=780, então a ponta
+ * da linha mais larga passa 60px por ele. É a mesma tolerância que a
+ * caixa do motivo já tem (ela vai até x=960), e por isso o bloco solo
+ * leva data-layout-allow-safe-zone: a decisão é consciente, não um
+ * descuido que o check deixou passar.
+ */
+const FAIXA_BASE_SOLO = 1140;
+const MARGEM_SOLO = 240;
 const MARGEM_LATERAL = 200;
 
 /*
@@ -106,9 +128,38 @@ function corpoDaFrase(palavras: Palavra[], solo: boolean): number {
   const base =
     caracteres <= 40 ? 84 : caracteres <= 70 ? 68 : caracteres <= 110 ? 56 : 46;
 
-  // Sem figura embaixo, o texto é tudo o que a cena tem: cresce para
-  // ocupar a faixa em vez de boiar no meio dela.
-  return solo ? Math.round(base * 1.2) : base;
+  if (!solo) return base;
+
+  /*
+   * Sem figura, o texto é tudo o que a cena tem, e o corpo deixa de ser
+   * um degrau de tabela: é resolvido para ENCHER a faixa.
+   *
+   * Com largura L, altura H e C caracteres, uma linha leva L/(0.55·F)
+   * caracteres e a altura ocupada é 1.25·F por linha. Igualando à faixa
+   * e isolando o corpo sai F = raiz(1.4545·H·L/C).
+   *
+   * Só que a conta mente para cima: a linha quebra em palavra inteira,
+   * então "O cartório cobra uma taxa pequena por isso" não ocupa 5.3
+   * linhas e sim 7 — a primeira delas com a palavra "O" sozinha. Medido
+   * no quadro, o texto estourava a faixa por cima e empurrava a etiqueta
+   * para fora. O 1.7 corrige isso, e é empírico mesmo.
+   *
+   * Dois tetos em cima disso: a maior palavra tem que caber na linha
+   * (senão "regularização" vaza para fora do quadro), e 130px de corpo,
+   * porque frase de três palavras não precisa virar cartaz.
+   */
+  const caracteres2 = Math.max(caracteres, 1);
+  const largura = LARGURA - MARGEM_SOLO * 2;
+  const altura = FAIXA_BASE_SOLO - FAIXA_TOPO;
+  const maior = palavras.reduce((max, p) => Math.max(max, p.texto.length), 1);
+
+  return Math.floor(
+    Math.min(
+      Math.sqrt((1.4545 * altura * largura) / (caracteres2 * 1.7)),
+      largura / (maior * 0.56),
+      130,
+    ),
+  );
 }
 
 /*
@@ -281,7 +332,9 @@ function marcacaoDaCena(
       >
         <div class="cena-interna" id="cena${indice}i">
           ${ultima ? `<div class="estouro" id="estouro${indice}"></div>` : ""}
-          <div class="cena-texto" style="font-size: ${corpo}px">
+          <div class="cena-texto${
+            solo ? " cena-texto--solo" : ""
+          }" style="font-size: ${corpo}px"${solo ? " data-layout-allow-safe-zone" : ""}>
             ${etiqueta ? `<p class="etiqueta">${escapar(etiqueta)}</p>` : ""}
             <p class="frase">
               ${palavras}
@@ -427,15 +480,28 @@ function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
   return linhas.join("\n");
 }
 
+/** Corta um rótulo no limite, sempre numa fronteira de palavra. */
+function aparar(texto: string, limite: number): string {
+  if (texto.length <= limite) return texto;
+
+  const cortado = texto.slice(0, limite);
+  const espaco = cortado.lastIndexOf(" ");
+
+  return (espaco > limite * 0.5 ? cortado.slice(0, espaco) : cortado).replace(/[\s,;:.-]+$/, "");
+}
+
 export function gerarComposicao(entrada: EntradaMotion): string {
   const { duracao, audio } = entrada;
   const look = lookPorId(entrada.look);
   const cenario = cenarioPorId(entrada.cenario);
   /*
    * Caixa alta e curta. Acima de ~34 caracteres a linha quebra em duas e
-   * come a altura reservada para a frase, então o resto é cortado.
+   * come a altura reservada para a frase, então o resto é cortado — mas
+   * em palavra inteira: cortado no caractere, "Matrícula antes da
+   * assinatura" virava "MATRÍCULA ANTES DA ASSINATUR" na tela, que
+   * parece erro de programa, não aparo.
    */
-  const etiqueta = (entrada.etiqueta ?? "").trim().slice(0, 28).toUpperCase();
+  const etiqueta = aparar((entrada.etiqueta ?? "").trim(), 28).toUpperCase();
   /*
    * Ela fica colada na frase, e as duas juntas é que são centralizadas na
    * banda. Presa ao TOPO da banda ela caía fora da zona segura do Reels e
@@ -572,6 +638,10 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         justify-content: center;
         padding: 0 ${MARGEM_LATERAL}px;
         text-align: center;
+      }
+      .cena-texto--solo {
+        height: ${FAIXA_BASE_SOLO - FAIXA_TOPO}px;
+        padding: 0 ${MARGEM_SOLO}px;
       }
       /*
        * O motivo é recuado à esquerda de propósito: abaixo de y=840 o

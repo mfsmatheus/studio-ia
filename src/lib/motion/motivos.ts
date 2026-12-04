@@ -44,6 +44,29 @@ export type DadosMotivo = {
  * a figura sem reescrever motivo nenhum.
  */
 export const MOTIVO_LARGURA = 660;
+/*
+ * Até onde TEXTO pode descer dentro da área do motivo.
+ *
+ * Medido com o audit de layout do HyperFrames, não estimado: um bloco de
+ * texto que termina em y=1210 do quadro passa, e um que termina em 1250
+ * é apontado como fora da zona segura no Reels e no Shorts — é onde a
+ * legenda do app entra. Convertido para o viewBox (a caixa de 535px de
+ * altura começa em y=960 do quadro), 1200 do quadro são 188 daqui.
+ *
+ * Forma não tem esse teto: círculo, barra e retângulo seguem até o fim
+ * da caixa, e é isso que preenche o terço de baixo do quadro. Só palavra
+ * precisa parar aqui.
+ */
+export const MOTIVO_TEXTO_BASE = 188;
+/*
+ * E até onde texto pode ir para a DIREITA, pela mesma medição: abaixo de
+ * y=840 o trilho de botões do TikTok já reclama de um bloco que termina
+ * em x=800 do quadro. 780 do quadro são 534 daqui.
+ *
+ * De novo, só vale para palavra. A caixa do motivo vai até x=960 e os
+ * círculos da proporção usam isso inteiro.
+ */
+export const MOTIVO_TEXTO_DIREITA = 534;
 export const MOTIVO_ALTURA = 420;
 
 /*
@@ -480,16 +503,96 @@ const alerta: Motivo = {
 };
 
 /* ------------------------------------------------------------------ */
+/* Rótulos dentro do desenho                                           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Palavra da frase virando rótulo de figura. Vale a pena separar porque
+ * caixa vazia não diz nada: a comparação desenhava dois retângulos e uma
+ * seta, e quem assistia não sabia o que estava sendo comparado.
+ */
+function primeirasPalavras(trecho: string, quantas: number): string {
+  return trecho
+    .trim()
+    .split(/\s+/)
+    .slice(0, quantas)
+    .join(" ")
+    .replace(/^[^\p{L}\d]+|[.,;:!?]+$/gu, "");
+}
+
+/** Quebra o rótulo em no máximo duas linhas, sem cortar palavra. */
+function emDuasLinhas(rotulo: string, porLinha: number): string[] {
+  const palavras = rotulo.split(/\s+/).filter(Boolean);
+  const linhas: string[] = [];
+  for (const palavra of palavras) {
+    const atual = linhas[linhas.length - 1];
+    if (atual && (atual + " " + palavra).length <= porLinha) {
+      linhas[linhas.length - 1] = atual + " " + palavra;
+    } else {
+      linhas.push(palavra);
+    }
+  }
+  return linhas.slice(0, 2);
+}
+
+/** Texto do roteiro indo para dentro de SVG: `<` e `&` precisam virar entidade. */
+function seguro(texto: string): string {
+  return texto
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function maiuscularInicial(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/* ------------------------------------------------------------------ */
 /* Comparação — "antes e depois", "em vez de"                          */
 /* ------------------------------------------------------------------ */
 
 const comparacao: Motivo = {
   id: "comparacao",
 
-  marcacao: (p) => {
-    const largura = (MOTIVO_LARGURA - 56) / 2;
+  marcacao: (p, dados) => {
+    /*
+     * O par de caixas ocupa só até onde o rótulo pode ir (534 do viewBox,
+     * 780 do quadro), não a largura toda. Com as caixas abertas até 660,
+     * o rótulo da direita ficava centrado em x=768 e metade dele caía
+     * debaixo dos botões do TikTok. Aqui o motivo é o rótulo: encolher a
+     * figura 160px para que a palavra se leia é a troca certa, e os
+     * 160px perdidos são justamente a faixa que o app cobre.
+     */
+    const largura = (MOTIVO_TEXTO_DIREITA - 56) / 2;
     const altura = MOTIVO_ALTURA * 0.62;
     const y = (MOTIVO_ALTURA - altura) / 2;
+
+    /*
+     * As caixas levam o texto que a frase comparou. Sem isso o motivo era
+     * dois retangulos vazios ligados por um tracinho: desenho que nao
+     * dizia o que estava de um lado nem do outro, a cena mais pobre do
+     * video. Quando a frase nao entrega os dois lados (gatilhos como
+     * "enquanto", "diferente"), as caixas seguem vazias.
+     */
+    const rotular = (rotulo: string | undefined, centro: number, cor: string, id: string) => {
+      if (!rotulo) return "";
+      const linhas = emDuasLinhas(rotulo, 12);
+
+      /*
+       * O rótulo fica no ALTO da caixa, não no meio dela. Centralizado, a
+       * segunda linha caía em y=1250 do quadro, debaixo da legenda do
+       * app. No alto ele funciona como título do cartão, e o retângulo
+       * inteiro continua sendo a massa que preenche o quadro embaixo.
+       */
+      return `<text id="${id}" x="${n(centro)}" text-anchor="middle"
+            style="fill:${cor}" font-size="36" font-weight="700"
+            dominant-baseline="middle" opacity="0">${linhas
+              .map(
+                (linha, i) =>
+                  `<tspan x="${n(centro)}" y="${n(y + 38 + i * 40)}">${seguro(linha)}</tspan>`,
+              )
+              .join("")}</text>`;
+    };
 
     return `<rect id="${p}esq" x="0" y="${n(y)}" width="${n(largura)}" height="${n(
       altura,
@@ -508,14 +611,23 @@ const comparacao: Motivo = {
             largura + 44,
           )} ${n(
             MOTIVO_ALTURA / 2,
-          )}" style="stroke:${DESTAQUE}" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />`;
+          )}" style="stroke:${DESTAQUE}" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+          ${rotular(dados.rotulos?.[0], largura / 2, CLARO, `${p}esqrot`)}
+          ${rotular(dados.rotulos?.[1], largura + 56 + largura / 2, DESTAQUE, `${p}dirrot`)}`;
   },
 
-  tweens: (p, inicio) =>
+  tweens: (p, inicio, _duracao, dados) =>
     [
       `  tl.fromTo("#${p}esq", { opacity: 0, x: -24 }, { opacity: 0.3, x: 0, duration: 0.4, ease: "power2.out", immediateRender: false }, ${inicio.toFixed(
         3,
       )});`,
+      // Rotulo em tween proprio: o da caixa esquerda para em 0.3, e texto
+      // a 30% de opacidade sobre fundo escuro nao se le.
+      dados.rotulos?.[0]
+        ? `  tl.fromTo("#${p}esqrot", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.4, ease: "power2.out", immediateRender: false }, ${inicio.toFixed(
+            3,
+          )});`
+        : "",
       // Mesma razão das barras e do "!": traço que se desenha, sem escala.
       `  tl.fromTo("#${p}seta", { opacity: 0, strokeDashoffset: 100 }, { opacity: 1, strokeDashoffset: 0, duration: 0.3, ease: "power2.out", immediateRender: false }, ${(
         inicio + 0.35
@@ -523,7 +635,96 @@ const comparacao: Motivo = {
       `  tl.fromTo("#${p}dir", { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.42, ease: "back.out(1.4)", immediateRender: false }, ${(
         inicio + 0.5
       ).toFixed(3)});`,
-    ].join("\n"),
+      dados.rotulos?.[1]
+        ? `  tl.fromTo("#${p}dirrot", { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.42, ease: "back.out(1.4)", immediateRender: false }, ${(
+            inicio + 0.5
+          ).toFixed(3)});`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+};
+
+/* ------------------------------------------------------------------ */
+/* Lista — a frase enumera coisas ("A, B e C")                         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A enumeração é uma FORMA de afirmação como as outras, e era a que
+ * faltava. "Ela mostra penhora, usufruto e inventário" não dispara
+ * proporção, tempo, barras, etapas, comparação nem alerta, e nenhuma das
+ * palavras tem ícone — a cena caía em repouso e ficava só com texto, com
+ * os dois terços de baixo do quadro vazios. Em vídeo vertical isso é
+ * quadro desperdiçado.
+ *
+ * O desenho não é ornamento: as linhas SÃO os itens que a frase disse,
+ * uma por uma, entrando na ordem em que são faladas.
+ */
+const lista: Motivo = {
+  id: "lista",
+
+  marcacao: (p, dados) => {
+    const itens = dados.rotulos ?? [];
+    /*
+     * Cada item é uma BARRA que atravessa a largura útil, não uma
+     * palavrinha solta. Com marcador e texto só, a lista ficava encostada
+     * na esquerda e a metade direita do quadro ficava vazia — o mesmo
+     * defeito que esta cena existe para corrigir. A barra ocupa a
+     * largura, e as três empilhadas viram um bloco.
+     *
+     * A banda vai de 40 a 176 do viewBox (975 a 1220 do quadro). O texto
+     * para aí por causa da legenda do app; a barra, que é forma, desce
+     * até onde a última linha a leva.
+     */
+    const topo = 40;
+    const passo = itens.length > 1 ? (MOTIVO_TEXTO_BASE - 12 - topo) / (itens.length - 1) : 0;
+    /*
+     * O corpo sai do PASSO, não da altura da barra. Preso à barra, uma
+     * lista de quatro itens caía para 27px no quadro e o `check` apontava
+     * o piso de tipo (28px, o que um celular lê). Com o piso em 24 do
+     * viewBox a quarta linha sai em 34px.
+     */
+    const corpo = Math.max(24, Math.min(42, passo * 0.6));
+    const alturaBarra = Math.min(52, passo - 12);
+    const lado = Math.min(24, alturaBarra * 0.42);
+
+    return itens
+      .map((item, i) => {
+        const y = topo + passo * i;
+
+        return `<g id="${p}item${i}" opacity="0">
+            <rect x="0" y="${n(y - alturaBarra / 2)}" width="${n(
+              MOTIVO_TEXTO_DIREITA,
+            )}" height="${n(alturaBarra)}" rx="${n(alturaBarra / 3)}"
+              style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.14" stroke-width="3" />
+            <rect x="${n(lado)}" y="${n(y - lado / 2)}" width="${n(lado)}" height="${n(
+              lado,
+            )}" rx="${n(lado / 4)}" style="fill:${DESTAQUE}" />
+            <text x="${n(lado * 2 + 26)}" y="${n(y)}" style="fill:${CLARO}" font-size="${n(
+              corpo,
+            )}" font-weight="700"
+              dominant-baseline="middle">${seguro(item)}</text>
+          </g>`;
+      })
+      .join("\n          ");
+  },
+
+  tweens: (p, inicio, duracao, dados) => {
+    const itens = dados.rotulos ?? [];
+    // Um item por vez, mas sem passar da cena: numa cena de 2 s três
+    // passos de 0.45 já comeriam a frase inteira.
+    const passo = Math.min(0.42, (duracao * 0.55) / itens.length);
+
+    return itens
+      .map(
+        (_item, i) =>
+          `  tl.fromTo("#${p}item${i}", { opacity: 0, x: -34 }, { opacity: 1, x: 0, duration: 0.4, ease: "power2.out", immediateRender: false }, ${(
+            inicio +
+            i * passo
+          ).toFixed(3)});`,
+      )
+      .join("\n");
+  },
 };
 
 /* ------------------------------------------------------------------ */
@@ -630,6 +831,7 @@ const MOTIVOS: Record<string, Motivo> = {
   etapas,
   alerta,
   comparacao,
+  lista,
   assunto,
   repouso,
 };
@@ -763,6 +965,82 @@ function lerProporcao(texto: string): DadosMotivo | null {
   return null;
 }
 
+/**
+ * Os dois lados de uma comparação, quando a frase os entrega.
+ *
+ * `bruto` e `texto` têm o MESMO comprimento — `normalizar` só troca cada
+ * letra acentuada pela sem acento —, então o índice achado na versão sem
+ * acento serve para cortar o texto original, que é o que vai para a tela.
+ */
+function ladosDaComparacao(bruto: string, texto: string): string[] | null {
+  if (/\bantes e depois\b/.test(texto)) return ["Antes", "Depois"];
+
+  const marca = /\b(?:em vez de|ao inves de|em lugar de)\s/.exec(texto);
+  if (!marca || marca.index === undefined) return null;
+
+  const resto = bruto.slice(marca.index + marca[0].length);
+  const virgula = resto.search(/[,;]/);
+  if (virgula < 1) return null;
+
+  const esq = primeirasPalavras(resto.slice(0, virgula), 3);
+  const dir = primeirasPalavras(resto.slice(virgula + 1), 3);
+  if (!esq || !dir) return null;
+
+  return [maiuscularInicial(esq), maiuscularInicial(dir)];
+}
+
+/* Artigo e preposição no começo do item não dizem nada numa linha de
+ * lista: "o imóvel" vira "imóvel". */
+const ENFEITES =
+  /^(?:o|a|os|as|um|uma|uns|umas|de|do|da|dos|das|no|na|nos|nas|ao|aos|em|seu|sua|seus|suas|meu|minha)\s+/;
+
+/*
+ * Palavra que não começa item de lista. É o que separa enumeração de
+ * verdade ("penhora, usufruto e inventário") de uma frase que só tem
+ * vírgula e "e" no meio ("olha o preço, muito alto e fora do mercado",
+ * que virava a lista "Preço | Muito alto | Fora do").
+ */
+const NAO_E_ITEM =
+  /^(?:muito|mais|menos|bem|mal|pouco|tao|fora|dentro|longe|perto|sem|com|ja|ainda|sempre|nunca|so|todo|toda|cada|qualquer|outro|outra|nao|sim|por|para|pra|que|se|quando|onde|como|quem|qual|ate|pois|porque|entao|depois|antes)\b/;
+
+/** Rejeita o que não cabe, ou não serve, numa linha de lista. */
+function itemValido(item: string): boolean {
+  if (item.length < 2 || item.length > 18) return false;
+  if (!/^[\p{L}][\p{L}\s-]*$/u.test(item)) return false;
+
+  return !NAO_E_ITEM.test(normalizar(item));
+}
+
+/**
+ * Os itens de uma enumeração "A, B e C" (ou "A, B, C e D").
+ *
+ * O primeiro item é a última palavra antes da vírgula: em "ela mostra
+ * penhora, usufruto e inventário", "penhora" é o item e "ela mostra" é
+ * só o verbo que introduz.
+ */
+function itensDaLista(bruto: string, texto: string): string[] | null {
+  const virgula = texto.search(/[,;]/);
+  if (virgula < 1) return null;
+
+  const depois = texto.slice(virgula + 1);
+  const emenda = /\se\s/.exec(depois);
+  if (!emenda || emenda.index === undefined) return null;
+
+  const antes = bruto.slice(0, virgula).trim().split(/\s+/);
+  const primeiro = antes[antes.length - 1];
+  const meio = bruto.slice(virgula + 1, virgula + 1 + emenda.index);
+  const ultimo = primeirasPalavras(bruto.slice(virgula + 1 + emenda.index + emenda[0].length), 2);
+
+  const itens = [primeiro, ...meio.split(/[,;]/), ultimo]
+    .map((item) => primeirasPalavras(item.trim().replace(ENFEITES, ""), 2))
+    .filter(Boolean);
+
+  if (itens.length < 3 || itens.length > 4) return null;
+  if (!itens.every(itemValido)) return null;
+
+  return itens.map(maiuscularInicial);
+}
+
 export type MotivoDaCena = { motivo: Motivo; dados: DadosMotivo };
 
 /**
@@ -789,7 +1067,9 @@ export function motivoDaCena(cena: Cena): MotivoDaCena {
 
   if (PALAVRAS.barras.test(texto)) return { motivo: barras, dados: {} };
   if (PALAVRAS.etapas.test(texto)) return { motivo: etapas, dados: {} };
-  if (PALAVRAS.comparacao.test(texto)) return { motivo: comparacao, dados: {} };
+  if (PALAVRAS.comparacao.test(texto)) {
+    return { motivo: comparacao, dados: { rotulos: ladosDaComparacao(bruto, texto) ?? undefined } };
+  }
 
   /*
    * O assunto entra aqui, no fim da fila, por dois caminhos. Dentro do
@@ -801,6 +1081,15 @@ export function motivoDaCena(cena: Cena): MotivoDaCena {
   const icone = iconeDoTexto(texto) ?? undefined;
 
   if (PALAVRAS.alerta.test(texto)) return { motivo: alerta, dados: { icone } };
+
+  /*
+   * A lista vem depois do alerta e ANTES do assunto: um aviso continua
+   * sendo aviso mesmo que enumere, mas uma enumeração de verdade diz
+   * mais que um ícone genérico pescado de uma palavra qualquer.
+   */
+  const itens = itensDaLista(bruto, texto);
+  if (itens) return { motivo: lista, dados: { rotulos: itens } };
+
   if (icone) return { motivo: assunto, dados: { icone } };
 
   return { motivo: repouso, dados: {} };
