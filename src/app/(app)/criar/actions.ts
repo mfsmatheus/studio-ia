@@ -7,6 +7,7 @@ import { FORMATOS_DISPONIVEIS } from "@/lib/formatos";
 import { SCRIPT_MAX_LENGTH } from "@/lib/scripts";
 import { createClient } from "@/lib/supabase/server";
 import type { VideoType } from "@/lib/database.types";
+import type { CenarioId } from "@/lib/motion/cenarios";
 import type { LookId } from "@/lib/motion/looks";
 
 export type GenerateResult =
@@ -20,6 +21,7 @@ type Input = {
   structureLabel?: string;
   /** Só a animação usa; os outros formatos ignoram. */
   look?: LookId | null;
+  cenario?: CenarioId | null;
 };
 
 /** Mensagens das exceptions levantadas pela RPC create_video_job. */
@@ -95,6 +97,7 @@ export async function generateVideoAction(input: Input): Promise<GenerateResult>
     p_category: input.structureLabel ?? null,
     p_script: script,
     p_look: videoType === "motion" ? (input.look ?? null) : null,
+    p_cenario: videoType === "motion" ? (input.cenario ?? null) : null,
   });
 
   if (rpcError || !video) {

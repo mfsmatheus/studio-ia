@@ -3,11 +3,19 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlignJustify,
+  Aperture,
+  Blocks,
   Clapperboard,
+  Mountain,
   Loader2,
+  Scroll,
+  Shapes,
   Sparkles,
+  Sunrise,
   UserRound,
   Wand2,
+  Waves,
 } from "lucide-react";
 
 import { Alert, Button, Card } from "@/components/ui";
@@ -21,8 +29,26 @@ import {
 } from "@/lib/scripts";
 import type { VideoType } from "@/lib/database.types";
 import { FORMATOS_DISPONIVEIS, custoDe } from "@/lib/formatos";
+import { CENARIOS, CENARIO_PADRAO, type CenarioId } from "@/lib/motion/cenarios";
 import { LOOKS, LOOK_PADRAO, type LookId } from "@/lib/motion/looks";
 import { generateVideoAction } from "./actions";
+
+/*
+ * O ícone mora aqui, não no cenário: cenarios.ts é lido pelo renderizador,
+ * que roda no servidor, e não pode depender de uma biblioteca de ícones de
+ * componente.
+ */
+const ICONES_CENARIO: Record<CenarioId, typeof Sunrise> = {
+  horizonte: Sunrise,
+  malha: Sparkles,
+  ondas: Waves,
+  pautado: AlignJustify,
+  vinheta: Aperture,
+  formas: Shapes,
+  concreto: Blocks,
+  ardosia: Mountain,
+  amassado: Scroll,
+};
 
 const ICONES: Record<VideoType, typeof UserRound> = {
   clone: UserRound,
@@ -51,6 +77,7 @@ export function CriarForm({
   const [structureId, setStructureId] = useState<ScriptStructureId | null>(null);
   const [script, setScript] = useState("");
   const [lookId, setLookId] = useState<LookId>(LOOK_PADRAO);
+  const [cenarioId, setCenarioId] = useState<CenarioId>(CENARIO_PADRAO);
   const [error, setError] = useState<string | null>(null);
 
   const custo = custoDe(videoType) ?? 1;
@@ -84,6 +111,7 @@ export function CriarForm({
         script,
         structureLabel,
         look: lookId,
+        cenario: cenarioId,
       });
 
       if (!result.ok) {
@@ -205,6 +233,40 @@ export function CriarForm({
             </div>
             <p className="mt-2 text-xs leading-relaxed text-muted">
               {LOOKS.find((look) => look.id === lookId)?.hint}
+            </p>
+
+            {/*
+              Segundo eixo. O look dá as cores, o cenário dá a cena — e é o
+              cenário que faz dois vídeos parecerem diferentes de verdade,
+              não a cor. Qualquer um dos seis funciona com qualquer paleta,
+              então não há combinação proibida.
+            */}
+            <p className="label mt-5 mb-2">Fundo</p>
+            <div className="flex flex-wrap gap-2">
+              {CENARIOS.map((cenario) => {
+                const Icone = ICONES_CENARIO[cenario.id];
+                return (
+                  <button
+                    key={cenario.id}
+                    type="button"
+                    title={cenario.hint}
+                    onClick={() => setCenarioId(cenario.id)}
+                    aria-pressed={cenarioId === cenario.id}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                      cenarioId === cenario.id
+                        ? "border-brand bg-brand text-white"
+                        : "border-line bg-surface text-ink-soft hover:border-brand hover:text-brand",
+                    )}
+                  >
+                    <Icone className="size-3.5 shrink-0" aria-hidden />
+                    {cenario.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              {CENARIOS.find((cenario) => cenario.id === cenarioId)?.hint}
             </p>
           </div>
         )}

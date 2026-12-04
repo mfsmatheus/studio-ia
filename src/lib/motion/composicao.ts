@@ -19,7 +19,8 @@ import {
   MOTIVO_TOPO,
   MOTIVO_X,
 } from "./motivos";
-import { comAlfa, cssDoTratamento, lookPorId, type LookId } from "./looks";
+import { cenarioPorId, type CenarioId } from "./cenarios";
+import { lookPorId, type LookId } from "./looks";
 
 /** Uma palavra e o segundo em que ela é falada. */
 export type Palavra = { texto: string; inicio: number };
@@ -36,8 +37,10 @@ export type EntradaMotion = {
   duracao: number;
   /** Nome do MP3 dentro de assets/. */
   audio: string;
-  /** Qual paleta e textura usar. Ausente = o padrão (Âmbar). */
+  /** Qual paleta usar. Ausente = o padrão (Âmbar). */
   look?: LookId | null;
+  /** O que fica desenhado atrás do texto. Ausente = o padrão (Horizonte). */
+  cenario?: CenarioId | null;
 };
 
 /*
@@ -243,9 +246,8 @@ function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
 export function gerarComposicao(entrada: EntradaMotion): string {
   const { duracao, audio } = entrada;
   const look = lookPorId(entrada.look);
+  const cenario = cenarioPorId(entrada.cenario);
   const { cores } = look;
-  /** Alfa de halo já ajustado ao look: fundo claro pede luz mais fraca. */
-  const luz = (a: number) => comAlfa(cores.destaque, a * look.brilho);
 
   /*
    * O filme dura a narração, salvo quando a linha de fecho não teria tempo
@@ -315,58 +317,30 @@ export function gerarComposicao(entrada: EntradaMotion): string {
        * O fundo ocupa o quadro inteiro. Vertical com as pontas vazias fica
        * com cara de vídeo cortado, mesmo que a UI do app cubra.
        */
+      /*
+       * Os três elementos do fundo. O QUE eles desenham vem do cenário
+       * (./cenarios); as cores, do look. Ficavam escritos aqui, e por isso
+       * todo vídeo tinha a mesma cena: luz de cima, textura e o arco do
+       * rodapé, sempre nas mesmas posições.
+       *
+       * Os três existem em todos os cenários, mesmo onde um deles quase
+       * não aparece: a timeline move #grade e #base devagar, e é esse
+       * movimento que impede o check de reprovar o filme por quadro
+       * parado.
+       */
       #fundo {
         position: absolute;
         inset: 0;
-        background:
-          radial-gradient(900px 900px at 50% 18%, ${luz(0.16)}, transparent 70%),
-          /*
-           * Este é novo e fica atrás da figura, centrado em y≈1230. A luz
-           * de antes vinha do canto esquerdo e deixava o meio do quadro —
-           * justamente onde o desenho mora — mais escuro que o topo e que
-           * o rodapé. O desenho parecia recortado e colado.
-           */
-          radial-gradient(760px 760px at 50% 64%, ${luz(0.11)}, transparent 70%),
-          radial-gradient(820px 820px at 16% 92%, ${luz(0.08)}, transparent 72%),
-          var(--fundo);
+        background:${cenario.fundo(look)};
       }
-      /*
-       * O terço de baixo. Nada legível pode ir ali — abaixo de y=1260 o
-       * TikTok escreve a legenda e o @ por cima — mas preto liso faz o
-       * quadro parecer cortado. Então a composição desce: um arco amplo,
-       * com a borda acesa, que fecha o quadro por baixo sem disputar
-       * espaço com informação nenhuma.
-       */
       #base {
         position: absolute;
-        left: -520px;
-        right: -520px;
-        /*
-         * -1040 põe a linha do horizonte em y≈1580. Em -780 ela ficava em
-         * 1320 e cortava a figura ao meio, agora que a figura desceu e vai
-         * até 1495. O horizonte tem que passar por baixo dela, não através.
-         */
-        bottom: -1040px;
-        height: 1380px;
-        border-radius: 50% 50% 0 0 / 40% 40% 0 0;
-        /*
-         * A borda acesa é o elemento; o preenchimento é só o que tira o
-         * preto liso de baixo dela. Com o preenchimento forte vira uma
-         * mancha marrom, que é pior que o vazio. Bem mais largo que o
-         * quadro para a curva ser um horizonte e não uma cúpula.
-         */
-        border-top: 3px solid ${comAlfa(cores.destaque, look.arco)};
-        background: radial-gradient(
-          58% 64% at 50% 0%,
-          ${luz(0.075)},
-          ${luz(0.02)} 48%,
-          transparent 72%
-        );
+        ${cenario.base(look)}
       }
       #grade {
         position: absolute;
         inset: -10%;
-        ${cssDoTratamento(look)}
+        ${cenario.grade(look)}
       }
 
       .cena, .cena-interna {

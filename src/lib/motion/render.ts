@@ -9,6 +9,7 @@ import { optionalEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
 
 import { gerarComposicao, type Palavra } from "./composicao";
+import { cenarioPorId, type CenarioId } from "./cenarios";
 import type { LookId } from "./looks";
 import { cenasDasPalavras } from "./roteiro";
 
@@ -68,6 +69,7 @@ export type PedidoMotion = {
    * look existe, e continua assim — a escolha é feita no app, na criação.
    */
   look?: LookId | null;
+  cenario?: CenarioId | null;
 };
 
 function executar(bin: string, args: string[], opcoes: { cwd?: string; limiteMs?: number } = {}) {
@@ -277,9 +279,30 @@ async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> 
 
   await copyFile(GSAP, join(assets, "gsap.min.js"));
 
+  /*
+   * Cenário com foto precisa do arquivo dentro do projeto: o CSS aponta
+   * para assets/<arquivo> e o Chrome do render não sai buscando nada na
+   * rede. As texturas moram em public/ porque é a única pasta do projeto
+   * que o Dockerfile copia para a imagem — em src/ elas não chegariam lá.
+   */
+  const imagem = cenarioPorId(pedido.cenario).imagem;
+
+  if (imagem) {
+    await copyFile(
+      join(process.cwd(), "public", "fundos", imagem.arquivo),
+      join(assets, imagem.arquivo),
+    );
+  }
+
   await writeFile(
     join(pasta, "index.html"),
-    gerarComposicao({ cenas, duracao, audio: "narracao.mp3", look: pedido.look }),
+    gerarComposicao({
+      cenas,
+      duracao,
+      audio: "narracao.mp3",
+      look: pedido.look,
+      cenario: pedido.cenario,
+    }),
     "utf8",
   );
   await writeFile(
@@ -328,21 +351,27 @@ export async function renderizarMotion(pedido: PedidoMotion): Promise<void> {
   const pasta = await mkdtemp(join(tmpdir(), "motion-"));
 
   /*
-   * O look sai da linha do vídeo. Um erro aqui não vale derrubar o render:
-   * sem look o filme sai no padrão, que é melhor do que não sair.
+   * O look e o cenário saem da linha do vídeo. Um erro aqui não vale
+   * derrubar o render: sem eles o filme sai no padrão, que é melhor do
+   * que não sair.
    */
-  const { data: linha, error: erroLook } = await supabase
+  const { data: linha, error: erroVisual } = await supabase
     .from("videos")
-    .select("look")
+    .select("look, cenario")
     .eq("id", pedido.videoId)
     .maybeSingle();
 
-  if (erroLook) {
-    console.warn(`[motion] ${pedido.videoId}: não li o look (${erroLook.message}) — usando o padrão`);
+  if (erroVisual) {
+    console.warn(
+      `[motion] ${pedido.videoId}: não li look/cenário (${erroVisual.message}) — usando o padrão`,
+    );
   }
 
   try {
-    const saida = await renderizar({ ...pedido, look: linha?.look ?? null }, pasta);
+    const saida = await renderizar(
+      { ...pedido, look: linha?.look ?? null, cenario: linha?.cenario ?? null },
+      pasta,
+    );
     const mp4 = await readFile(saida);
     const caminho = `${pedido.userId}/motion-${pedido.videoId}.mp4`;
 

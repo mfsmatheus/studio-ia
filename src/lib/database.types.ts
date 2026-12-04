@@ -9,6 +9,7 @@ export type PlanTier = "free" | "starter" | "pro" | "agency";
 export type VideoType = "clone" | "broll" | "motion";
 export type VideoStatus = "processing" | "completed" | "failed";
 export type PurchaseKind = "subscription" | "pack";
+import type { CenarioId } from "./motion/cenarios";
 import type { LookId } from "./motion/looks";
 
 export type PurchaseStatus = "pending" | "paid" | "canceled" | "failed";
@@ -62,6 +63,8 @@ export type Video = {
   created_at: string;
   /* Etapa — look da animação (migração 0006_look_do_video.sql) */
   look: LookId | null;
+  /* Etapa — cenário de fundo (migração 0007_cenario_do_video.sql) */
+  cenario: CenarioId | null;
 };
 
 export type Database = {
@@ -123,6 +126,8 @@ export type Database = {
           p_script: string;
           /** Id do look da animação. Ausente ou nulo = o padrão. */
           p_look?: string | null;
+          /** Id do cenário de fundo. Ausente ou nulo = o padrão. */
+          p_cenario?: string | null;
         };
         Returns: Video;
       };
