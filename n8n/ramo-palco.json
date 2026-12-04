@@ -1,0 +1,160 @@
+{
+  "name": "Ramo palco",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1", "name": "video_id", "value": "={{ $json.video_id }}", "type": "string" },
+            { "id": "a2", "name": "user_id", "value": "={{ $json.user_id }}", "type": "string" },
+            { "id": "a3", "name": "script", "value": "={{ $json.script }}", "type": "string" },
+            { "id": "a4", "name": "audio_url", "value": "={{ $json.audio_url }}", "type": "string" },
+            { "id": "a5", "name": "avatar_id", "value": "={{ $json.avatar_id }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-campos",
+      "name": "Campos do palco",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [0, 300],
+      "notes": "audio_url e a narracao JA sintetizada e JA no Storage. O avatar TEM que sair dela, nao de outra sintese."
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.audio_url }}",
+        "options": { "response": { "response": { "responseFormat": "file", "outputPropertyName": "data" } } }
+      },
+      "id": "baixar-mp3",
+      "name": "Baixar o MP3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 180],
+      "notes": "O forced-alignment e multipart: precisa do arquivo, nao da URL."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/forced-alignment",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            { "parameterType": "formBinaryData", "name": "file", "inputDataFieldName": "data" },
+            { "name": "text", "value": "={{ $('Campos do palco').item.json.script }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "alinhamento",
+      "name": "Alinhamento forcado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 180],
+      "notes": "Devolve words[] com start/end por palavra. E o que faz a legenda cair em cima da boca."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.heygen.com/v3/videos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: 'avatar', avatar_id: $json.avatar_id, audio_url: $json.audio_url, aspect_ratio: '9:16', resolution: '1080p', title: 'palco ' + $json.video_id }) }}",
+        "options": {}
+      },
+      "id": "heygen-gerar",
+      "name": "HeyGen: gerar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 420],
+      "notes": "audio_url e script sao mutuamente exclusivos. Mandar script aqui quebra o formato: a HeyGen sintetiza outra voz e o alinhamento nao vale mais."
+    },
+    {
+      "parameters": { "amount": 20 },
+      "id": "esperar",
+      "name": "Esperar 20s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [440, 420],
+      "webhookId": "palco-espera"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.heygen.com/v3/videos/{{ $('HeyGen: gerar').item.json.data?.video_id || $('HeyGen: gerar').item.json.video_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "heygen-status",
+      "name": "HeyGen: status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 420]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "version": 2 },
+          "conditions": [
+            {
+              "id": "c1",
+              "operator": { "type": "string", "operation": "equals" },
+              "leftValue": "={{ $json.data?.status || $json.status }}",
+              "rightValue": "completed"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "pronto",
+      "name": "Pronto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [880, 420],
+      "notes": "Falso volta para a espera. Vale por um limite de voltas: status failed tem que sair por fail_video_job, senao o video fica preso em renderizando."
+    },
+    {
+      "parameters": { "mode": "combine", "combineBy": "combineByPosition", "options": {} },
+      "id": "juntar",
+      "name": "Juntar",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [1100, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://studioia.srv2058920.hstgr.cloud/api/render/motion",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ video_id: $('Campos do palco').item.json.video_id, user_id: $('Campos do palco').item.json.user_id, audio_url: $('Campos do palco').item.json.audio_url, avatar_url: $('HeyGen: status').item.json.data?.video_url || $('HeyGen: status').item.json.video_url, words: $('Alinhamento forcado').item.json.words }) }}",
+        "options": {}
+      },
+      "id": "chamar-render",
+      "name": "Chamar o render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1320, 300],
+      "notes": "Credencial de header: x-webhook-secret = N8N_CALLBACK_SECRET. Responde 202 na hora; quem marca o video como pronto e o proprio app."
+    }
+  ],
+  "connections": {
+    "Campos do palco": { "main": [[{ "node": "Baixar o MP3", "type": "main", "index": 0 }, { "node": "HeyGen: gerar", "type": "main", "index": 0 }]] },
+    "Baixar o MP3": { "main": [[{ "node": "Alinhamento forcado", "type": "main", "index": 0 }]] },
+    "Alinhamento forcado": { "main": [[{ "node": "Juntar", "type": "main", "index": 0 }]] },
+    "HeyGen: gerar": { "main": [[{ "node": "Esperar 20s", "type": "main", "index": 0 }]] },
+    "Esperar 20s": { "main": [[{ "node": "HeyGen: status", "type": "main", "index": 0 }]] },
+    "HeyGen: status": { "main": [[{ "node": "Pronto?", "type": "main", "index": 0 }]] },
+    "Pronto?": { "main": [[{ "node": "Juntar", "type": "main", "index": 1 }], [{ "node": "Esperar 20s", "type": "main", "index": 0 }]] },
+    "Juntar": { "main": [[{ "node": "Chamar o render", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

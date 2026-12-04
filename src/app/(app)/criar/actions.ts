@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { optionalEnv, siteUrl } from "@/lib/env";
-import { FORMATOS_DISPONIVEIS } from "@/lib/formatos";
+import { FORMATOS_DISPONIVEIS, usaAnimacao } from "@/lib/formatos";
 import { SCRIPT_MAX_LENGTH } from "@/lib/scripts";
 import { createClient } from "@/lib/supabase/server";
 import type { VideoType } from "@/lib/database.types";
@@ -96,8 +96,8 @@ export async function generateVideoAction(input: Input): Promise<GenerateResult>
     p_video_type: videoType,
     p_category: input.structureLabel ?? null,
     p_script: script,
-    p_look: videoType === "motion" ? (input.look ?? null) : null,
-    p_cenario: videoType === "motion" ? (input.cenario ?? null) : null,
+    p_look: usaAnimacao(videoType) ? (input.look ?? null) : null,
+    p_cenario: usaAnimacao(videoType) ? (input.cenario ?? null) : null,
   });
 
   if (rpcError || !video) {

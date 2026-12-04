@@ -29,7 +29,7 @@ import {
   type ScriptStructureId,
 } from "@/lib/scripts";
 import type { VideoType } from "@/lib/database.types";
-import { FORMATOS_DISPONIVEIS, custoDe } from "@/lib/formatos";
+import { FORMATOS_DISPONIVEIS, custoDe, usaAnimacao } from "@/lib/formatos";
 import { CENARIOS, CENARIO_PADRAO, type CenarioId } from "@/lib/motion/cenarios";
 import { LOOKS, LOOK_PADRAO, type LookId } from "@/lib/motion/looks";
 import { generateVideoAction } from "./actions";
@@ -57,11 +57,6 @@ const ICONES: Record<VideoType, typeof UserRound> = {
   motion: Wand2,
   palco: PictureInPicture2,
 };
-
-/** Os formatos que desenham: são os que têm look e cenário para escolher. */
-function usaAnimacao(tipo: VideoType): boolean {
-  return tipo === "motion" || tipo === "palco";
-}
 
 export function CriarForm({
   credits,

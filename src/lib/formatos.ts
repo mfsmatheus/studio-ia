@@ -78,6 +78,18 @@ export function custoDe(id: VideoType): number | null {
   return formatoDe(id)?.cost ?? null;
 }
 
+/**
+ * Os formatos que DESENHAM: são os que têm look e cenário para escolher,
+ * e os únicos cujo `look`/`cenario` vale a pena gravar na linha do vídeo.
+ *
+ * Mora aqui e não na tela porque quem grava é a server action: quando
+ * isto era um `=== "motion"` solto nos dois lugares, o palco nasceu
+ * mostrando os seletores e salvando nulo nos dois campos.
+ */
+export function usaAnimacao(id: VideoType): boolean {
+  return id === "motion" || id === "palco";
+}
+
 /** "3 vídeos" / "1 vídeo" — plural que não vira "disponívelis". */
 export function quantosVideos(creditos: number, custo: number): string {
   const quantos = Math.floor(creditos / custo);
