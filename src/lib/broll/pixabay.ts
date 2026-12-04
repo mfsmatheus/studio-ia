@@ -1,0 +1,180 @@
+import "server-only";
+
+import type { Cena } from "@/lib/motion/composicao";
+
+/**
+ * Busca de clipes no Pixabay, um por cena.
+ *
+ * Antes o b-roll inteiro era UM clipe com `-stream_loop -1`: vinte
+ * segundos do mesmo vídeo dando a volta, zero cortes. Medido num reel de
+ * 22s: o quadro não mudava nunca. Repetição de clipe curto é exatamente
+ * o que o olho lê como "feito por máquina".
+ *
+ * Agora cada cena do roteiro ganha o seu clipe, buscado pelas palavras
+ * daquela cena. O mesmo divisor de cenas do motion (`cenasDasPalavras`)
+ * decide onde o vídeo corta, então o corte cai onde a frase respira — e
+ * não num múltiplo de N segundos.
+ */
+
+const BUSCA_TEMPO_LIMITE_MS = 15_000;
+
+/**
+ * Quantos resultados do topo entram no sorteio. Vem do node do n8n que
+ * isto substitui, com o motivo preservado: a ordem que o Pixabay devolve
+ * JÁ é a relevância, e reordenar os 50 por duração jogava essa ordem
+ * fora — o filtro ficava vazio e caía no "mais longo de todos", que no
+ * acervo é sempre drone de obra ou paisagem, sem relação com o tema.
+ */
+const CANDIDATOS = 8;
+
+/**
+ * Palavras que não descrevem imagem nenhuma. Buscar "para" no Pixabay
+ * devolve o acervo inteiro em ordem de popularidade, que é como o b-roll
+ * acabava com a mesma paisagem genérica em roteiros completamente
+ * diferentes.
+ */
+const VAZIAS = new Set([
+  "para", "com", "dos", "das", "que", "uma", "pelo", "pela", "sobre",
+  "entre", "como", "mais", "seu", "sua", "nao", "não", "meu", "minha",
+  "todo", "toda", "nas", "nos", "num", "numa", "por", "sem", "ate",
+  "até", "aos", "esse", "essa", "este", "esta", "isso", "ser", "tem",
+  "foi", "são", "sao", "está", "esta", "estão", "mesmo", "quem", "onde",
+  "quando", "porque", "então", "entao", "você", "voce", "gente", "coisa",
+  "coisas", "agora", "ainda", "já", "ja", "the", "and", "are",
+]);
+
+export type ClipeEscolhido = {
+  url: string;
+  /** Duração do CLIPE, não da cena. Serve para saber se precisa de loop. */
+  duracao: number;
+  termo: string;
+  /** Guardados para o crédito ao autor, que o app ainda não exibe. */
+  autor: string | null;
+  pagina: string | null;
+};
+
+type Hit = {
+  id: number;
+  duration: number;
+  user?: string;
+  pageURL?: string;
+  videos?: Record<string, { url?: string; width?: number; height?: number }>;
+};
+
+/*
+ * O Pixabay pede que quem usa a API guarde a resposta por 24h em vez de
+ * repetir a mesma busca. Um Map no processo não sobrevive a um deploy,
+ * mas cobre o caso que importa: o mesmo termo aparecendo em várias cenas
+ * do mesmo roteiro, ou dois usuários sobre o mesmo assunto na mesma
+ * tarde. Não é cache de verdade — é o suficiente para não martelar.
+ */
+const VALIDADE_CACHE_MS = 24 * 60 * 60 * 1000;
+const cache = new Map<string, { quando: number; hits: Hit[] }>();
+
+/**
+ * As duas palavras mais longas da cena que descrevem alguma coisa.
+ *
+ * Comprimento como proxy de relevância é grosseiro, mas é o que dá para
+ * fazer sem classificar morfologia: em português a palavra longa de uma
+ * frase quase sempre é o substantivo que ela é sobre ("matrícula",
+ * "inventário", "automatizar"), e as curtas são a cola.
+ */
+export function termoDaCena(cena: Cena): string {
+  const palavras = cena.palavras
+    .map((p) => p.texto.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""))
+    .filter((p) => p.length > 3 && !VAZIAS.has(p));
+
+  // Sem repetir: "contrato ... contrato" buscaria uma palavra só.
+  const unicas = [...new Set(palavras)];
+  unicas.sort((a, b) => b.length - a.length);
+
+  return unicas.slice(0, 2).join(" ");
+}
+
+async function buscar(chave: string, termo: string): Promise<Hit[]> {
+  const guardado = cache.get(termo);
+  if (guardado && Date.now() - guardado.quando < VALIDADE_CACHE_MS) {
+    return guardado.hits;
+  }
+
+  const url =
+    `https://pixabay.com/api/videos/?key=${encodeURIComponent(chave)}` +
+    `&q=${encodeURIComponent(termo.slice(0, 100))}` +
+    `&lang=pt&video_type=film&safesearch=true&order=popular&per_page=50`;
+
+  const resposta = await fetch(url, { signal: AbortSignal.timeout(BUSCA_TEMPO_LIMITE_MS) });
+
+  // Busca que falha não derruba o vídeo: a cena fica sem clipe próprio e
+  // herda o da cena anterior. Melhor um corte a menos que nenhum vídeo.
+  if (!resposta.ok) return [];
+
+  const corpo = (await resposta.json()) as { hits?: Hit[] };
+  const hits = Array.isArray(corpo.hits) ? corpo.hits : [];
+
+  cache.set(termo, { quando: Date.now(), hits });
+  return hits;
+}
+
+/**
+ * A melhor rendição utilizável do clipe.
+ *
+ * `large` costuma ser 4K: download lento e sem ganho nenhum depois do
+ * corte para 720x1280.
+ */
+function arquivoDo(hit: Hit): string | null {
+  const rend = hit.videos ?? {};
+  for (const nome of ["medium", "small", "large", "tiny"] as const) {
+    const r = rend[nome];
+    if (r?.url) return r.url;
+  }
+  return null;
+}
+
+/**
+ * Um clipe por cena, na ordem das cenas.
+ *
+ * `null` numa posição quer dizer "nada utilizável para esta cena" — quem
+ * chama repete o clipe anterior. Nunca devolve o mesmo clipe duas vezes:
+ * duas cenas seguidas com a mesma imagem não leem como corte, leem como
+ * defeito, e o corte era o ponto da mudança toda.
+ */
+export async function clipesDasCenas(
+  chave: string,
+  cenas: Cena[],
+  tema: string,
+): Promise<(ClipeEscolhido | null)[]> {
+  const usados = new Set<number>();
+  const escolhidos: (ClipeEscolhido | null)[] = [];
+
+  for (const cena of cenas) {
+    /*
+     * O tema do vídeo é a rede de segurança: cena feita só de cola ("E
+     * não é robô substituindo gente") não devolve termo nenhum, e sem
+     * isto a busca iria vazia.
+     */
+    const termo = termoDaCena(cena) || tema;
+    const hits = termo ? await buscar(chave, termo) : [];
+
+    let escolhido: ClipeEscolhido | null = null;
+
+    for (const hit of hits.slice(0, CANDIDATOS)) {
+      if (usados.has(hit.id)) continue;
+      const url = arquivoDo(hit);
+      if (!url) continue;
+
+      usados.add(hit.id);
+      escolhido = {
+        url,
+        duracao: Number(hit.duration) || 0,
+        termo,
+        autor: hit.user ?? null,
+        pagina: hit.pageURL ?? null,
+      };
+      break;
+    }
+
+    escolhidos.push(escolhido);
+  }
+
+  return escolhidos;
+}

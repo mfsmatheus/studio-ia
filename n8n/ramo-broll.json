@@ -1,0 +1,70 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "url": "={{ $('Preparar').first().json.audio_url }}",
+        "options": { "response": { "response": { "responseFormat": "file" } } }
+      },
+      "id": "broll-baixar",
+      "name": "Baixar narracao (broll)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [4944, 1120],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/forced-alignment",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "xi-api-key", "value": "={{ $('Config').first().json.elevenlabs_api_key }}" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            { "parameterType": "formBinaryData", "name": "file", "inputDataFieldName": "data" },
+            { "name": "text", "value": "={{ $('Webhook Gerar Video').first().json.body.script }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "broll-alinhar",
+      "name": "Alinhar narracao (broll)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [5168, 1120],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "content": "## Ramo B-Roll — um clipe POR CENA\n\nAntes era um clipe so com `-stream_loop -1` para o video inteiro: 20 segundos do mesmo video dando a volta, zero cortes. Medido num reel de 22s, o quadro nao mudava nenhuma vez.\n\nAgora o alinhamento forcado diz onde cada frase comeca, o app fatia em cenas com o MESMO divisor do motion, e cada cena ganha o seu clipe. O corte cai onde a frase respira.\n\n### A busca saiu do n8n\nQuem fala com o Pixabay agora e o app, em `/api/render/merge`. Precisa de `PIXABAY_API_KEY` no .env do servidor. O `pixabay_api_key` do Config ficou sem uso.\n\nMotivo: o divisor de cenas ja existe no app e e o mesmo do motion. Refazer ele num Code node seria uma segunda copia para manter — e foi uma copia dessas que deixou o b-roll parado tanto tempo.\n\n### Nos que sobraram sem uso\n`Buscar cena (Pixabay)`, `Escolher clipe` e `Achou clipe?` podem ser apagados.",
+        "height": 420,
+        "width": 420,
+        "color": 6
+      },
+      "id": "broll-sticky",
+      "name": "Ramo B-Roll novo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [4944, 820]
+    }
+  ],
+  "connections": {
+    "Baixar narracao (broll)": {
+      "main": [
+        [{ "node": "Alinhar narracao (broll)", "type": "main", "index": 0 }],
+        [{ "node": "Avisar o app (erro)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Alinhar narracao (broll)": {
+      "main": [
+        [{ "node": "Juntar no servidor", "type": "main", "index": 0 }],
+        [{ "node": "Avisar o app (erro)", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}
