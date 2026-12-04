@@ -134,6 +134,7 @@ const PALCO_FAIXA_BASE = 840;
  */
 const PALCO_AVATAR_TOPO = 880;
 const PALCO_AVATAR_LADO = -40;
+const PALCO_AVATAR_SANGRA_BAIXO = 60;
 
 /*
  * A linha de fecho precisa ficar legível. Se a narração acabar logo depois
@@ -982,18 +983,27 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         height: ${PALCO_MOTIVO_ALTURA}px;
       }
       /*
-       * O vídeo é \`cover\`: o avatar do HeyGen vem 9:16 e este recorte
-       * é mais baixo que 9:16, então \`contain\` deixaria tarja preta dos
-       * dois lados. Cortar a largura tira cenário, não rosto — a pessoa
-       * está centralizada no quadro original.
+       * \`width\` e \`height\` são EXPLÍCITOS, e isso não é estilo: \`video\`
+       * é elemento substituído, e em elemento substituído \`width: auto\`
+       * com \`left\` e \`right\` definidos NÃO estica — o width resolve
+       * para a largura intrínseca do arquivo e o \`right\` é ignorado.
+       * O vídeo entrava no tamanho nativo (720 de largura), encostado à
+       * esquerda, com o cenário aparecendo na faixa que sobrava.
+       *
+       * Não apareceu em teste porque o avatar de mentira era 1080x1920:
+       * do tamanho exato do quadro, preenchia por coincidência. Avatar
+       * de teste nunca deve ter o tamanho do quadro.
+       *
+       * \`cover\`: o vídeo base vem 9:16 e este recorte é mais largo que
+       * alto, então \`contain\` deixaria tarja dos dois lados. Cortar em
+       * cima e embaixo tira teto e tronco, não rosto.
        */
       #avatar {
         position: absolute;
         left: ${PALCO_AVATAR_LADO}px;
-        right: ${PALCO_AVATAR_LADO}px;
         top: ${PALCO_AVATAR_TOPO}px;
-        bottom: -60px;
-        width: auto;
+        width: ${LARGURA - PALCO_AVATAR_LADO * 2}px;
+        height: ${ALTURA - PALCO_AVATAR_TOPO + PALCO_AVATAR_SANGRA_BAIXO}px;
         object-fit: cover;
         border-radius: 56px 56px 0 0;
         overflow: hidden;
