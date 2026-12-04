@@ -6,7 +6,7 @@
 
 export type PlanTier = "free" | "starter" | "pro" | "agency";
 /** "motion" existe no banco desde a 0004, mas ainda nao e oferecido na interface. */
-export type VideoType = "clone" | "broll" | "motion";
+export type VideoType = "clone" | "broll" | "motion" | "palco";
 export type VideoStatus = "processing" | "completed" | "failed";
 export type PurchaseKind = "subscription" | "pack";
 import type { CenarioId } from "./motion/cenarios";

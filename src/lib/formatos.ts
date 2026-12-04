@@ -44,6 +44,27 @@ export const VIDEO_FORMATS: VideoFormat[] = [
     cost: 2,
     available: true,
   },
+  /*
+   * Palco: você na tela COM a animação em volta, no mesmo quadro.
+   *
+   * Não é um enfeite em cima do clone. Os reels que a gente pegou de
+   * referência têm todos um sujeito no quadro — pessoa ou personagem —
+   * e o gráfico é a camada de apoio. Texto sobre fundo, por melhor
+   * animado que esteja, lê como slide. Este é o formato que fecha essa
+   * distância, e ele reusa o que já existe dos dois lados: o avatar sai
+   * do mesmo HeyGen do clone, a animação é a mesma biblioteca de
+   * motivos, só muda de lugar no quadro.
+   *
+   * 5 créditos: o avatar é o caro (4 no clone) e o render no servidor
+   * é o resto. Quem manda no número é public.credit_cost() na 0008.
+   */
+  {
+    id: "palco",
+    name: "Você na tela + animação",
+    description: "Seu rosto falando embaixo, com gráfico e texto acompanhando em cima.",
+    cost: 5,
+    available: true,
+  },
 ];
 
 /** Só os formatos que a interface pode oferecer hoje. */

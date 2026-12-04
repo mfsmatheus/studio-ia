@@ -61,6 +61,14 @@ export type PedidoMotion = {
   videoId: string;
   userId: string;
   audioUrl: string;
+  /*
+   * MP4 do avatar falando, quando o formato é o palco. Vem do mesmo
+   * HeyGen do clone, gerado a partir da MESMA narração da ElevenLabs
+   * que produziu os tempos das palavras — é isso que mantém a caixa do
+   * karaokê em cima da boca. Se o n8n mandar um avatar gerado de outro
+   * áudio, a legenda desencontra e não há conserto deste lado.
+   */
+  avatarUrl?: string | null;
   /** As palavras com o segundo em que cada uma é falada. */
   palavras: Palavra[];
   /*
@@ -242,6 +250,31 @@ async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> 
   const assets = join(pasta, "assets");
   await mkdir(assets, { recursive: true });
 
+  const avatarUrl = pedido.avatarUrl?.trim() || null;
+
+  /*
+   * No palco o som sai do vídeo do avatar, então nem baixo o MP3: dois
+   * elementos tocando a mesma narração sairiam em eco, e o arquivo a
+   * mais só ocuparia o disco do contêiner.
+   *
+   * A duração do filme passa a ser a do VÍDEO. Também não corto o
+   * silêncio do fim aqui: cortar o áudio deixaria o vídeo mais longo
+   * que o filme, e cortar o vídeo pediria recodificar o que o HeyGen já
+   * entregou. Rabo de silêncio com a pessoa em quadro é pausa; sem
+   * ninguém em quadro, que era o caso do motion, é tela morta.
+   */
+  if (avatarUrl) {
+    const avatar = join(assets, "avatar.mp4");
+    await baixar(avatarUrl, avatar, "vídeo do avatar");
+
+    const duracaoAvatar = await duracaoEmSegundos(avatar);
+    if (!duracaoAvatar) {
+      throw new Error("não consegui medir a duração do vídeo do avatar (ffprobe falhou)");
+    }
+
+    return await montarERenderizar(pedido, pasta, duracaoAvatar, "avatar.mp4");
+  }
+
   const audio = join(assets, "narracao.mp3");
   await baixar(pedido.audioUrl, audio, "áudio");
 
@@ -277,6 +310,22 @@ async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> 
     await rm(aparado, { force: true }).catch(() => {});
   }
 
+  return await montarERenderizar(pedido, pasta, duracao, null);
+}
+
+/**
+ * Daqui para baixo o palco e a animação são o mesmo trabalho: fatiar em
+ * cenas, montar o projeto e chamar o CLI. O que muda antes é só de onde
+ * sai a duração e se existe um vídeo de avatar para o quadro.
+ */
+async function montarERenderizar(
+  pedido: PedidoMotion,
+  pasta: string,
+  duracao: number,
+  avatar: string | null,
+): Promise<string> {
+  const assets = join(pasta, "assets");
+
   const cenas = cenasDasPalavras(ajustarAoAudio(pedido.palavras, duracao, pedido.videoId), duracao);
   if (cenas.length === 0) {
     throw new Error("o alinhamento da narração veio sem palavras");
@@ -305,6 +354,7 @@ async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> 
       cenas,
       duracao,
       audio: "narracao.mp3",
+      avatar,
       look: pedido.look,
       cenario: pedido.cenario,
       etiqueta: pedido.etiqueta,
@@ -321,7 +371,10 @@ async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> 
   );
   await writeFile(
     join(pasta, "meta.json"),
-    JSON.stringify({ id: `motion-${pedido.videoId}`, name: "Animação explicativa" }),
+    JSON.stringify({
+      id: `motion-${pedido.videoId}`,
+      name: avatar ? "Você na tela + animação" : "Animação explicativa",
+    }),
     "utf8",
   );
 

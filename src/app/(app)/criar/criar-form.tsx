@@ -9,6 +9,7 @@ import {
   Clapperboard,
   Mountain,
   Loader2,
+  PictureInPicture2,
   Scroll,
   Shapes,
   Sparkles,
@@ -54,7 +55,13 @@ const ICONES: Record<VideoType, typeof UserRound> = {
   clone: UserRound,
   broll: Clapperboard,
   motion: Wand2,
+  palco: PictureInPicture2,
 };
+
+/** Os formatos que desenham: são os que têm look e cenário para escolher. */
+function usaAnimacao(tipo: VideoType): boolean {
+  return tipo === "motion" || tipo === "palco";
+}
 
 export function CriarForm({
   credits,
@@ -193,10 +200,10 @@ export function CriarForm({
         </div>
 
         {/*
-          Só a animação tem look. Para clone e b-roll o quadro é a imagem
-          filmada, e não haveria o que pintar.
+          Só quem desenha tem look: a animação e o palco. Para clone e
+          b-roll o quadro é a imagem filmada, e não haveria o que pintar.
         */}
-        {videoType === "motion" && (
+        {usaAnimacao(videoType) && (
           <div className="border-t border-line pt-4">
             <p className="label mb-2">Visual do vídeo</p>
             <div className="flex flex-wrap gap-2">

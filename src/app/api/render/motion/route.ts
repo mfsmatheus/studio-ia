@@ -15,7 +15,7 @@ import {
  * Monta e renderiza o vídeo de animação explicativa.
  *
  * Header: x-webhook-secret (mesmo N8N_CALLBACK_SECRET dos outros)
- * Body:   { video_id, user_id, audio_url, words[] | alignment }
+ * Body:   { video_id, user_id, audio_url, words[] | alignment, avatar_url? }
  * Resposta: 202 na hora.
  *
  * Ao contrário de /api/render/merge, esta rota NÃO espera o resultado: o
@@ -84,6 +84,18 @@ export async function POST(request: NextRequest) {
   const videoId = typeof corpo.video_id === "string" ? corpo.video_id : null;
   const userId = typeof corpo.user_id === "string" ? corpo.user_id : null;
   const audioUrl = typeof corpo.audio_url === "string" ? corpo.audio_url : null;
+  /*
+   * Opcional: presente, o vídeo sai no formato palco — a pessoa falando
+   * embaixo e a animação em cima, no mesmo quadro.
+   *
+   * O n8n precisa mandar um avatar gerado a partir da MESMA narração que
+   * produziu `words`. É o que mantém a legenda em cima da boca, e não há
+   * como esta rota conferir: ela recebe uma URL e confia.
+   */
+  const avatarUrl =
+    typeof corpo.avatar_url === "string" && corpo.avatar_url.trim().length > 0
+      ? corpo.avatar_url.trim()
+      : null;
 
   if (!videoId || !userId || !audioUrl) {
     return NextResponse.json(
@@ -128,7 +140,7 @@ export async function POST(request: NextRequest) {
    * cair no meio, o vídeo fica preso em "renderizando"; é o preço de não
    * ter fila de verdade, e cabe revisar quando houver volume.
    */
-  void renderizarMotion({ videoId, userId, audioUrl, palavras });
+  void renderizarMotion({ videoId, userId, audioUrl, avatarUrl, palavras });
 
   return NextResponse.json({ aceito: true, video_id: videoId }, { status: 202 });
 }

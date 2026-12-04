@@ -47,6 +47,16 @@ export type EntradaMotion = {
    * ela, porque o campo já existia.
    */
   etiqueta?: string | null;
+  /*
+   * Nome do MP4 do avatar dentro de assets/, quando o formato é o palco.
+   *
+   * Presente, ele reorganiza o quadro inteiro: o filme deixa de ser
+   * tipografia sobre fundo e passa a ser uma pessoa falando com a
+   * animação em volta. O áudio passa a sair do vídeo, não de um
+   * `<audio>` separado — é a mesma voz, e dois elementos tocando a
+   * mesma narração sairiam em eco.
+   */
+  avatar?: string | null;
 };
 
 /*
@@ -91,6 +101,41 @@ const MARGEM_SOLO = 240;
 const MARGEM_LATERAL = 200;
 
 /*
+ * As faixas do formato palco, de cima para baixo: figura, frase, pessoa.
+ *
+ * A pessoa ocupa a metade de baixo porque é ali que o rosto fica acima
+ * da legenda do app e abaixo da linha de leitura — nas referências o
+ * queixo e o microfone saem pelo rodapé e a cara fica na faixa dos 60%.
+ *
+ * A frase para em 840 e não desce mais: abaixo disso a direita acaba em
+ * x≈780 por causa do trilho de botões do TikTok, e frase centralizada
+ * não cabe nessa largura. Em cima de uma pessoa também não se escreve:
+ * no palco a frase fica ENTRE a figura e o rosto, que é onde as
+ * referências põem.
+ *
+ * E a figura começa em 330 e não mais em cima: Reels e Shorts recuam a
+ * zona segura de cima mais que o TikTok, e o texto dos motivos que
+ * escrevem (lista, comparação, etapas) reprovava nos três. Forma pode
+ * subir; palavra não.
+ *
+ * O resultado é apertado de propósito. Entre o teto seguro (250) e o
+ * rosto (880) cabem figura, frase e pílula e mais nada — por isso o
+ * corpo da letra tem teto de 46 e a etiqueta não existe aqui.
+ */
+const PALCO_MOTIVO_TOPO = 330;
+const PALCO_MOTIVO_ALTURA = 300;
+const PALCO_FAIXA_TOPO = 650;
+const PALCO_FAIXA_BASE = 840;
+/*
+ * O cartão do avatar sangra para fora pelos lados e por baixo. É a mesma
+ * regra que o rodapé de cenário ensinou: com as quatro bordas à vista, o
+ * cartão lê como caixa fechada no meio do quadro em vez de a pessoa
+ * estar ali. Só os cantos de cima ficam arredondados.
+ */
+const PALCO_AVATAR_TOPO = 880;
+const PALCO_AVATAR_LADO = -40;
+
+/*
  * A linha de fecho precisa ficar legível. Se a narração acabar logo depois
  * dela, o filme estica além do áudio e segura o último quadro em silêncio
  * — o tempo de ler a chamada antes do vídeo cortar.
@@ -123,10 +168,40 @@ function ehNumero(palavra: string): boolean {
  * a faixa antiga, do dobro da altura, eles eram maiores — e o texto
  * escorria para baixo da zona segura, em cima dos botões do app.
  */
-function corpoDaFrase(palavras: Palavra[], solo: boolean): number {
+function corpoDaFrase(
+  palavras: Palavra[],
+  solo: boolean,
+  palco: boolean,
+  comPilula: boolean,
+): number {
   const caracteres = palavras.reduce((soma, p) => soma + p.texto.length + 1, 0);
   const base =
     caracteres <= 40 ? 84 : caracteres <= 70 ? 68 : caracteres <= 110 ? 56 : 46;
+
+  /*
+   * No palco a frase divide o quadro com a figura em cima e a pessoa
+   * embaixo, e sobram 190px de faixa em vez de 600. Com o corpo do
+   * motion ela estourava para baixo e ia parar atrás do cartão do
+   * avatar, levando junto a pílula de chamada.
+   *
+   * Aqui o corpo é CALCULADO, não um teto fixo: com teto, frase curta
+   * ficava do tamanho de frase longa e frase longa estourava mesmo
+   * assim. A conta é a mesma do bloco solo (área sobre caracteres, com
+   * a penalidade de 1,7 pela quebra em palavra inteira), e o teto de 46
+   * só impede que frase de três palavras vire cartaz.
+   *
+   * A pílula só existe na última cena, então só ela paga os 70px.
+   */
+  if (palco) {
+    const altura = PALCO_FAIXA_BASE - PALCO_FAIXA_TOPO - (comPilula ? 70 : 0);
+    const largura = LARGURA - MARGEM_LATERAL * 2;
+    return Math.floor(
+      Math.max(
+        30,
+        Math.min(base, 46, Math.sqrt((1.4545 * altura * largura) / (Math.max(caracteres, 1) * 1.7))),
+      ),
+    );
+  }
 
   if (!solo) return base;
 
@@ -327,6 +402,7 @@ function marcacaoDaCena(
   indice: number,
   ultima: boolean,
   etiqueta: string,
+  palco: boolean,
 ): string {
   const { motivo, dados } = motivoDaCena(cena);
   const figura = motivo.marcacao(`m${indice}`, dados);
@@ -337,9 +413,14 @@ function marcacaoDaCena(
    * enfeite aleatório que este formato existe para não fazer: um desenho
    * que não diz nada sobre a frase. Agora não desenha nada.
    */
-  const solo = figura.trim() === "";
-  const corpo = corpoDaFrase(cena.palavras, solo);
+  /*
+   * No palco não existe cena solo: quem segura o quadro quando nenhum
+   * motivo sabe desenhar a frase é a pessoa falando. A faixa alta do
+   * solo desceria a frase até y=1140, em cima da cara dela.
+   */
+  const solo = figura.trim() === "" && !palco;
   const chamada = ultima ? chamadaDaCena(cena) : null;
+  const corpo = corpoDaFrase(cena.palavras, solo, palco, chamada !== null);
   // Pílula e motivo dizendo a mesma coisa: a pílula larga o ícone.
   const repeteOMotivo = Boolean(chamada && dados.icone && chamada.gemeos.includes(dados.icone.chave));
 
@@ -362,7 +443,16 @@ function marcacaoDaCena(
           <div class="cena-texto${
             solo ? " cena-texto--solo" : ""
           }" style="font-size: ${corpo}px"${solo ? " data-layout-allow-safe-zone" : ""}>
-            ${etiqueta ? `<p class="etiqueta">${escapar(etiqueta)}</p>` : ""}
+            ${
+              /*
+               * Sem etiqueta no palco. Ela existe para dar peso editorial
+               * a um quadro que só tem texto; aqui quem dá peso é a pessoa
+               * falando. E a faixa do palco é metade da do motion: com a
+               * etiqueta e a pílula juntas o bloco estourava para cima e
+               * ia colidir com a figura.
+               */
+              etiqueta && !palco ? `<p class="etiqueta">${escapar(etiqueta)}</p>` : ""
+            }
             <p class="frase">
               ${palavras}
             </p>
@@ -598,6 +688,8 @@ function aparar(texto: string, limite: number): string {
 
 export function gerarComposicao(entrada: EntradaMotion): string {
   const { duracao, audio } = entrada;
+  const avatar = entrada.avatar?.trim() || null;
+  const palco = avatar !== null;
   const look = lookPorId(entrada.look);
   const cenario = cenarioPorId(entrada.cenario);
   /*
@@ -657,7 +749,7 @@ export function gerarComposicao(entrada: EntradaMotion): string {
   const faisca = fagulhasDoFilme(duracaoFilme);
   const fagulhas = faisca.marcacao;
   const marcacao = cenas
-    .map((cena, i) => marcacaoDaCena(cena, i, i === cenas.length - 1, etiqueta))
+    .map((cena, i) => marcacaoDaCena(cena, i, i === cenas.length - 1, etiqueta, palco))
     .join("\n");
   const tweens = cenas
     .map((cena, i) => tweensDaCena(cena, i, i === cenas.length - 1, faces[i % faces.length]))
@@ -756,6 +848,7 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         height: ${FAIXA_BASE_SOLO - FAIXA_TOPO}px;
         padding: 0 ${MARGEM_SOLO}px;
       }
+
       /*
        * O motivo é recuado à esquerda de propósito: abaixo de y=840 o
        * trilho de botões do TikTok come o quadro a partir de x=780.
@@ -870,6 +963,43 @@ export function gerarComposicao(entrada: EntradaMotion): string {
       }
       .palavra--destaque { color: var(--destaque); }
 
+      ${
+        palco
+          ? `
+      /*
+       * O palco remonta o quadro: figura em cima, frase no meio, pessoa
+       * embaixo. São sobrescritas e não um segundo gerador porque tudo
+       * o que importa — motivos, karaokê, faces, fagulhas — é o mesmo;
+       * só mudam três retângulos de lugar.
+       */
+      .cena-texto {
+        top: ${PALCO_FAIXA_TOPO}px;
+        height: ${PALCO_FAIXA_BASE - PALCO_FAIXA_TOPO}px;
+        padding: 0 ${MARGEM_LATERAL}px;
+      }
+      .cena-motivo {
+        top: ${PALCO_MOTIVO_TOPO}px;
+        height: ${PALCO_MOTIVO_ALTURA}px;
+      }
+      /*
+       * O vídeo é \`cover\`: o avatar do HeyGen vem 9:16 e este recorte
+       * é mais baixo que 9:16, então \`contain\` deixaria tarja preta dos
+       * dois lados. Cortar a largura tira cenário, não rosto — a pessoa
+       * está centralizada no quadro original.
+       */
+      #avatar {
+        position: absolute;
+        left: ${PALCO_AVATAR_LADO}px;
+        right: ${PALCO_AVATAR_LADO}px;
+        top: ${PALCO_AVATAR_TOPO}px;
+        bottom: -60px;
+        width: auto;
+        object-fit: cover;
+        border-radius: 56px 56px 0 0;
+        overflow: hidden;
+      }`
+          : ""
+      }
     </style>
   </head>
   <body>
@@ -897,13 +1027,29 @@ ${marcacao}
         O áudio é um elemento com tempo como qualquer outro: sem data-start
         o runtime não assume a reprodução, e o preview e o render divergem.
         A duração é a da narração, não a do filme — o filme pode ser maior.
+
+        No palco quem toca é o VÍDEO do avatar, com data-has-audio: é a
+        mesma narração, e os dois elementos juntos sairiam em eco. Por
+        isso um ou outro, nunca os dois.
       -->
-      <audio
+      ${
+        palco
+          ? `<video
+        id="avatar"
+        src="assets/${escapar(avatar as string)}"
+        data-start="0"
+        data-duration="${duracao.toFixed(3)}"
+        data-has-audio="true"
+        data-track-kind="video"
+        playsinline
+      ></video>`
+          : `<audio
         id="narracao"
         src="assets/${escapar(audio)}"
         data-start="0"
         data-duration="${duracao.toFixed(3)}"
-      ></audio>
+      ></audio>`
+      }
     </div>
     <script>
       const tl = gsap.timeline({ paused: true });
