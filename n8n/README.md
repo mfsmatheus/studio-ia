@@ -30,7 +30,11 @@ Qual formato? ──(palco)──> Enviar ao fal.ai ──> [o laço de espera q
                                               POST /api/render/motion com avatar_url
 ```
 
-## As duas ligações à mão
+## As seis ligações à mão
+
+O Ctrl+V traz os cinco nós e só as ligações **entre eles**. Tudo que
+aponta para nó que já existia no fluxo fica solto, porque esses nós não
+faziam parte do que foi copiado.
 
 1. **No nó `Qual formato?`**, adicione uma quarta regra: `video_type`
    igual a `palco`, output renomeado para `palco`. Ligue essa saída na
@@ -38,10 +42,15 @@ Qual formato? ──(palco)──> Enviar ao fal.ai ──> [o laço de espera q
    o laço de espera, o timeout de 60 voltas e o `Veio video?` passam a
    servir aos dois.
 
-2. **Entre `Veio video?` e `Avisar o app (pronto)`**: desfaça essa
-   ligação e ponha o `E palco?` no meio. Saída *false* vai para o
-   `Avisar o app (pronto)` (clone, como hoje), saída *true* desce para o
-   `Baixar narracao (palco)`.
+2. **`Veio video?` saída *true* → `E palco?`**, desfazendo antes a
+   ligação que ia direto para o `Avisar o app (pronto)`.
+
+3. **`E palco?` saída *false* → `Avisar o app (pronto)`.** É o clone
+   seguindo como sempre seguiu.
+
+4, 5 e 6. **A saída `Error` de cada um dos três nós novos →
+`Avisar o app (erro)`.** Sem elas, falha no alinhamento ou na chamada
+do render deixa o vídeo preso em "renderizando" com o crédito gasto.
 
 Nenhum nó existente muda de parâmetro. Só o Switch ganha uma regra.
 
