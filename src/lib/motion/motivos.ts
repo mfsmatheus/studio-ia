@@ -67,8 +67,18 @@ export const MOTIVO_CAIXA_ALTURA = 535;
 export const MOTIVO_X = (1080 - MOTIVO_CAIXA_LARGURA) / 2;
 export const MOTIVO_TOPO = 960;
 
-const DESTAQUE = "#FFB547";
-const CLARO = "#F4F1EA";
+/*
+ * As cores vêm do look escolhido para o vídeo (./looks), por variável CSS
+ * declarada no :root da composição. Ficavam cravadas aqui, duplicando a
+ * paleta que composicao.ts já tinha — trocar uma e esquecer a outra dava
+ * vídeo com texto de uma cor e desenho de outra.
+ *
+ * Elas entram por `style=`, não por atributo: o Chrome não resolve var()
+ * em atributo de apresentação (fill="…"), só em propriedade CSS. O que
+ * não é cor — fill="none", opacity, stroke-width — segue como atributo.
+ */
+const DESTAQUE = "var(--destaque)";
+const CLARO = "var(--texto)";
 
 /** Arredonda para o SVG não carregar 14 casas decimais. */
 function n(valor: number): string {
@@ -104,9 +114,9 @@ const proporcao: Motivo = {
       const cx = (i % porLinha) * passo + passo / 2;
       const cy = Math.floor(i / porLinha) * alturaLinha + topo;
       const cheia = i < parte;
-      return `<circle id="${p}b${i}" cx="${n(cx)}" cy="${n(cy)}" r="${n(raio)}" fill="${
-        cheia ? DESTAQUE : "none"
-      }" stroke="${cheia ? "none" : CLARO}" stroke-width="3" opacity="${cheia ? 1 : 0.28}" />`;
+      return `<circle id="${p}b${i}" cx="${n(cx)}" cy="${n(cy)}" r="${n(raio)}" style="${
+        cheia ? `fill:${DESTAQUE};stroke:none` : `fill:none;stroke:${CLARO}`
+      }" stroke-width="3" opacity="${cheia ? 1 : 0.28}" />`;
     }).join("\n          ");
 
     return bolas;
@@ -153,18 +163,18 @@ const tempo: Motivo = {
 
     return `<line x1="0" y1="${n(y)}" x2="${n(MOTIVO_LARGURA)}" y2="${n(
       y,
-    )}" stroke="${CLARO}" stroke-width="4" opacity="0.2" stroke-linecap="round" />
+    )}" style="stroke:${CLARO}" stroke-width="4" opacity="0.2" stroke-linecap="round" />
           <line id="${p}trilho" x1="0" y1="${n(y)}" x2="${n(MOTIVO_LARGURA)}" y2="${n(
             y,
-          )}" stroke="${DESTAQUE}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${n(
+          )}" style="stroke:${DESTAQUE}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${n(
             MOTIVO_LARGURA,
           )}" stroke-dashoffset="${n(MOTIVO_LARGURA)}" />
-          <circle id="${p}ponta" cx="0" cy="${n(y)}" r="22" fill="${DESTAQUE}" />
+          <circle id="${p}ponta" cx="0" cy="${n(y)}" r="22" style="fill:${DESTAQUE}" />
           ${
             rotulo
               ? `<text id="${p}rot" x="${n(MOTIVO_LARGURA / 2)}" y="${n(
                   y - 60,
-                )}" fill="${DESTAQUE}" font-size="72" font-weight="800" text-anchor="middle">${rotulo}</text>`
+                )}" style="fill:${DESTAQUE}" font-size="72" font-weight="800" text-anchor="middle">${rotulo}</text>`
               : ""
           }`;
   },
@@ -223,7 +233,7 @@ const barras: Motivo = {
        */
       return `<rect id="${p}r${i}" x="${n(x)}" y="${n(MOTIVO_ALTURA)}" width="${n(
         largura,
-      )}" height="0" rx="12" fill="${forte ? DESTAQUE : CLARO}" opacity="${
+      )}" height="0" rx="12" style="fill:${forte ? DESTAQUE : CLARO}" opacity="${
         forte ? 1 : 0.22
       }" />`;
     }).join("\n          ");
@@ -280,14 +290,14 @@ const etapas: Motivo = {
         i < quantas - 1
           ? `<line id="${p}l${i}" x1="${n(cx + raio)}" y1="${n(y)}" x2="${n(
               cx + passo - raio,
-            )}" y2="${n(y)}" stroke="${DESTAQUE}" stroke-width="4" opacity="0.4" />`
+            )}" y2="${n(y)}" style="stroke:${DESTAQUE}" stroke-width="4" opacity="0.4" />`
           : "";
       return `<circle id="${p}c${i}" cx="${n(cx)}" cy="${n(y)}" r="${n(
         raio,
-      )}" fill="none" stroke="${DESTAQUE}" stroke-width="5" />
+      )}" fill="none" style="stroke:${DESTAQUE}" stroke-width="5" />
           <text id="${p}t${i}" x="${n(cx)}" y="${n(
             y + 16,
-          )}" fill="${CLARO}" font-size="44" font-weight="800" text-anchor="middle">${i + 1}</text>
+          )}" style="fill:${CLARO}" font-size="44" font-weight="800" text-anchor="middle">${i + 1}</text>
           ${linha}`;
     }).join("\n          ");
   },
@@ -367,12 +377,12 @@ const alerta: Motivo = {
         )}</g>`
       : `<path id="${p}sinal" d="M ${n(cx)} ${n(cy - 64)} L ${n(cx)} ${n(
           cy + 11,
-        )}" stroke="${DESTAQUE}" stroke-width="17" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
-          <circle id="${p}ponto" cx="${n(cx)}" cy="${n(cy + 56)}" r="11" fill="${DESTAQUE}" />`;
+        )}" style="stroke:${DESTAQUE}" stroke-width="17" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+          <circle id="${p}ponto" cx="${n(cx)}" cy="${n(cy + 56)}" r="11" style="fill:${DESTAQUE}" />`;
 
-    return `<circle id="${p}onda2" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
-          <circle id="${p}onda1" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" stroke="${DESTAQUE}" stroke-width="3" opacity="0" />
-          <circle id="${p}disco" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="${DESTAQUE}" opacity="0.14" />
+    return `<circle id="${p}onda2" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" style="stroke:${DESTAQUE}" stroke-width="3" opacity="0" />
+          <circle id="${p}onda1" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" style="stroke:${DESTAQUE}" stroke-width="3" opacity="0" />
+          <circle id="${p}disco" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" style="fill:${DESTAQUE}" opacity="0.14" />
           ${miolo}`;
   },
 
@@ -446,7 +456,7 @@ const comparacao: Motivo = {
 
     return `<rect id="${p}esq" x="0" y="${n(y)}" width="${n(largura)}" height="${n(
       altura,
-    )}" rx="20" fill="none" stroke="${CLARO}" stroke-width="4" opacity="0.3" />
+    )}" rx="20" fill="none" style="stroke:${CLARO}" stroke-width="4" opacity="0.3" />
           <!--
             fill-opacity, não opacity: o tween de entrada leva o opacity do
             elemento a 1, e com o preenchimento preso nele o retângulo
@@ -456,12 +466,12 @@ const comparacao: Motivo = {
           -->
           <rect id="${p}dir" x="${n(largura + 56)}" y="${n(y)}" width="${n(largura)}" height="${n(
             altura,
-          )}" rx="20" fill="${DESTAQUE}" fill-opacity="0.18" stroke="${DESTAQUE}" stroke-width="4" />
+          )}" rx="20" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.18" stroke-width="4" />
           <path id="${p}seta" d="M ${n(largura + 10)} ${n(MOTIVO_ALTURA / 2)} L ${n(
             largura + 44,
           )} ${n(
             MOTIVO_ALTURA / 2,
-          )}" stroke="${DESTAQUE}" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />`;
+          )}" style="stroke:${DESTAQUE}" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />`;
   },
 
   tweens: (p, inicio) =>
@@ -501,7 +511,7 @@ function desenharIcone(icone: Icone, x: number, y: number, lado: number): string
   const escala = lado / 24;
 
   return `<g transform="translate(${n(x)} ${n(y)}) scale(${n(escala)})"
-            fill="none" stroke="${DESTAQUE}" stroke-width="${n(11 / escala)}"
+            fill="none" style="stroke:${DESTAQUE}" stroke-width="${n(11 / escala)}"
             stroke-linecap="round" stroke-linejoin="round"
             stroke-dasharray="${COMPRIMENTO}" stroke-dashoffset="${COMPRIMENTO}">
             ${icone.desenho}

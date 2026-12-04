@@ -21,6 +21,7 @@ import {
 } from "@/lib/scripts";
 import type { VideoType } from "@/lib/database.types";
 import { FORMATOS_DISPONIVEIS, custoDe } from "@/lib/formatos";
+import { LOOKS, LOOK_PADRAO, type LookId } from "@/lib/motion/looks";
 import { generateVideoAction } from "./actions";
 
 const ICONES: Record<VideoType, typeof UserRound> = {
@@ -49,6 +50,7 @@ export function CriarForm({
   const [topic, setTopic] = useState("");
   const [structureId, setStructureId] = useState<ScriptStructureId | null>(null);
   const [script, setScript] = useState("");
+  const [lookId, setLookId] = useState<LookId>(LOOK_PADRAO);
   const [error, setError] = useState<string | null>(null);
 
   const custo = custoDe(videoType) ?? 1;
@@ -81,6 +83,7 @@ export function CriarForm({
         topic,
         script,
         structureLabel,
+        look: lookId,
       });
 
       if (!result.ok) {
@@ -160,6 +163,51 @@ export function CriarForm({
             );
           })}
         </div>
+
+        {/*
+          Só a animação tem look. Para clone e b-roll o quadro é a imagem
+          filmada, e não haveria o que pintar.
+        */}
+        {videoType === "motion" && (
+          <div className="border-t border-line pt-4">
+            <p className="label mb-2">Visual do vídeo</p>
+            <div className="flex flex-wrap gap-2">
+              {LOOKS.map((look) => (
+                <button
+                  key={look.id}
+                  type="button"
+                  title={look.hint}
+                  onClick={() => setLookId(look.id)}
+                  aria-pressed={lookId === look.id}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                    lookId === look.id
+                      ? "border-brand bg-brand text-white"
+                      : "border-line bg-surface text-ink-soft hover:border-brand hover:text-brand",
+                  )}
+                >
+                  {/*
+                    A bolinha é o fundo do look com um anel do destaque —
+                    as duas cores que o vídeo realmente usa. Um quadradinho
+                    de uma cor só não diria como o vídeo fica.
+                  */}
+                  <span
+                    aria-hidden
+                    className="size-3.5 shrink-0 rounded-full"
+                    style={{
+                      background: look.cores.fundo,
+                      boxShadow: `inset 0 0 0 2px ${look.cores.destaque}`,
+                    }}
+                  />
+                  {look.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              {LOOKS.find((look) => look.id === lookId)?.hint}
+            </p>
+          </div>
+        )}
       </Card>
 
       {/* 2. Tema + estrutura ------------------------------------------------ */}

@@ -9,6 +9,7 @@ import { optionalEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
 
 import { gerarComposicao, type Palavra } from "./composicao";
+import type { LookId } from "./looks";
 import { cenasDasPalavras } from "./roteiro";
 
 /**
@@ -61,6 +62,12 @@ export type PedidoMotion = {
   audioUrl: string;
   /** As palavras com o segundo em que cada uma é falada. */
   palavras: Palavra[];
+  /*
+   * Paleta e textura do vídeo. Não vem na requisição: é lido do banco por
+   * videoId logo antes do render. O n8n chama esta rota sem saber que o
+   * look existe, e continua assim — a escolha é feita no app, na criação.
+   */
+  look?: LookId | null;
 };
 
 function executar(bin: string, args: string[], opcoes: { cwd?: string; limiteMs?: number } = {}) {
@@ -272,7 +279,7 @@ async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> 
 
   await writeFile(
     join(pasta, "index.html"),
-    gerarComposicao({ cenas, duracao, audio: "narracao.mp3" }),
+    gerarComposicao({ cenas, duracao, audio: "narracao.mp3", look: pedido.look }),
     "utf8",
   );
   await writeFile(
@@ -320,8 +327,22 @@ export async function renderizarMotion(pedido: PedidoMotion): Promise<void> {
   const supabase = createAdminClient();
   const pasta = await mkdtemp(join(tmpdir(), "motion-"));
 
+  /*
+   * O look sai da linha do vídeo. Um erro aqui não vale derrubar o render:
+   * sem look o filme sai no padrão, que é melhor do que não sair.
+   */
+  const { data: linha, error: erroLook } = await supabase
+    .from("videos")
+    .select("look")
+    .eq("id", pedido.videoId)
+    .maybeSingle();
+
+  if (erroLook) {
+    console.warn(`[motion] ${pedido.videoId}: não li o look (${erroLook.message}) — usando o padrão`);
+  }
+
   try {
-    const saida = await renderizar(pedido, pasta);
+    const saida = await renderizar({ ...pedido, look: linha?.look ?? null }, pasta);
     const mp4 = await readFile(saida);
     const caminho = `${pedido.userId}/motion-${pedido.videoId}.mp4`;
 

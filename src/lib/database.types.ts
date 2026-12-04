@@ -9,6 +9,8 @@ export type PlanTier = "free" | "starter" | "pro" | "agency";
 export type VideoType = "clone" | "broll" | "motion";
 export type VideoStatus = "processing" | "completed" | "failed";
 export type PurchaseKind = "subscription" | "pack";
+import type { LookId } from "./motion/looks";
+
 export type PurchaseStatus = "pending" | "paid" | "canceled" | "failed";
 
 export type Profile = {
@@ -58,6 +60,8 @@ export type Video = {
   final_video_url: string | null;
   error_message: string | null;
   created_at: string;
+  /* Etapa — look da animação (migração 0006_look_do_video.sql) */
+  look: LookId | null;
 };
 
 export type Database = {
@@ -117,6 +121,8 @@ export type Database = {
           p_video_type: VideoType;
           p_category: string | null;
           p_script: string;
+          /** Id do look da animação. Ausente ou nulo = o padrão. */
+          p_look?: string | null;
         };
         Returns: Video;
       };

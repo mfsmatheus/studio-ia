@@ -19,6 +19,7 @@ import {
   MOTIVO_TOPO,
   MOTIVO_X,
 } from "./motivos";
+import { comAlfa, cssDoTratamento, lookPorId, type LookId } from "./looks";
 
 /** Uma palavra e o segundo em que ela é falada. */
 export type Palavra = { texto: string; inicio: number };
@@ -35,17 +36,14 @@ export type EntradaMotion = {
   duracao: number;
   /** Nome do MP3 dentro de assets/. */
   audio: string;
+  /** Qual paleta e textura usar. Ausente = o padrão (Âmbar). */
+  look?: LookId | null;
 };
 
 /*
- * A paleta é a mesma do restante da marca. O destaque é claro, então o
- * texto que senta em cima dele usa o fundo, nunca branco.
+ * A paleta não mora mais aqui: ela vem do look escolhido (./looks). Esta
+ * função passou a ser "pura dado um look" em vez de "pura dado o roteiro".
  */
-const CORES = {
-  fundo: "#111113",
-  texto: "#F4F1EA",
-  destaque: "#FFB547",
-} as const;
 
 const LARGURA = 1080;
 const ALTURA = 1920;
@@ -244,6 +242,10 @@ function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
 
 export function gerarComposicao(entrada: EntradaMotion): string {
   const { duracao, audio } = entrada;
+  const look = lookPorId(entrada.look);
+  const { cores } = look;
+  /** Alfa de halo já ajustado ao look: fundo claro pede luz mais fraca. */
+  const luz = (a: number) => comAlfa(cores.destaque, a * look.brilho);
 
   /*
    * O filme dura a narração, salvo quando a linha de fecho não teria tempo
@@ -289,9 +291,9 @@ export function gerarComposicao(entrada: EntradaMotion): string {
     <script src="assets/gsap.min.js"></script>
     <style>
       :root {
-        --fundo: ${CORES.fundo};
-        --texto: ${CORES.texto};
-        --destaque: ${CORES.destaque};
+        --fundo: ${cores.fundo};
+        --texto: ${cores.texto};
+        --destaque: ${cores.destaque};
         --font-display: system-ui, sans-serif;
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -317,15 +319,15 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         position: absolute;
         inset: 0;
         background:
-          radial-gradient(900px 900px at 50% 18%, rgba(255, 181, 71, 0.16), transparent 70%),
+          radial-gradient(900px 900px at 50% 18%, ${luz(0.16)}, transparent 70%),
           /*
            * Este é novo e fica atrás da figura, centrado em y≈1230. A luz
            * de antes vinha do canto esquerdo e deixava o meio do quadro —
            * justamente onde o desenho mora — mais escuro que o topo e que
            * o rodapé. O desenho parecia recortado e colado.
            */
-          radial-gradient(760px 760px at 50% 64%, rgba(255, 181, 71, 0.11), transparent 70%),
-          radial-gradient(820px 820px at 16% 92%, rgba(255, 181, 71, 0.08), transparent 72%),
+          radial-gradient(760px 760px at 50% 64%, ${luz(0.11)}, transparent 70%),
+          radial-gradient(820px 820px at 16% 92%, ${luz(0.08)}, transparent 72%),
           var(--fundo);
       }
       /*
@@ -353,21 +355,18 @@ export function gerarComposicao(entrada: EntradaMotion): string {
          * mancha marrom, que é pior que o vazio. Bem mais largo que o
          * quadro para a curva ser um horizonte e não uma cúpula.
          */
-        border-top: 3px solid rgba(255, 181, 71, 0.30);
+        border-top: 3px solid ${comAlfa(cores.destaque, look.arco)};
         background: radial-gradient(
           58% 64% at 50% 0%,
-          rgba(255, 181, 71, 0.075),
-          rgba(255, 181, 71, 0.02) 48%,
+          ${luz(0.075)},
+          ${luz(0.02)} 48%,
           transparent 72%
         );
       }
       #grade {
         position: absolute;
         inset: -10%;
-        background-image:
-          linear-gradient(rgba(244, 241, 234, 0.05) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(244, 241, 234, 0.05) 1px, transparent 1px);
-        background-size: 96px 96px;
+        ${cssDoTratamento(look)}
       }
 
       .cena, .cena-interna {

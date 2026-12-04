@@ -7,6 +7,7 @@ import { FORMATOS_DISPONIVEIS } from "@/lib/formatos";
 import { SCRIPT_MAX_LENGTH } from "@/lib/scripts";
 import { createClient } from "@/lib/supabase/server";
 import type { VideoType } from "@/lib/database.types";
+import type { LookId } from "@/lib/motion/looks";
 
 export type GenerateResult =
   | { ok: true; videoId: string }
@@ -17,6 +18,8 @@ type Input = {
   topic: string;
   script: string;
   structureLabel?: string;
+  /** Só a animação usa; os outros formatos ignoram. */
+  look?: LookId | null;
 };
 
 /** Mensagens das exceptions levantadas pela RPC create_video_job. */
@@ -91,6 +94,7 @@ export async function generateVideoAction(input: Input): Promise<GenerateResult>
     p_video_type: videoType,
     p_category: input.structureLabel ?? null,
     p_script: script,
+    p_look: videoType === "motion" ? (input.look ?? null) : null,
   });
 
   if (rpcError || !video) {
