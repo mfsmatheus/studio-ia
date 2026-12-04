@@ -266,9 +266,21 @@ export const CENARIOS: Cenario[] = [
      * Dois blocos chapados em diagonal, com um halo entre eles. Chapado e
      * não degradê: é o que dá a cara gráfica. A opacidade é baixa o
      * bastante para o texto não ter que disputar.
+     *
+     * A parada do primeiro é 60%, não 38%, e isso é geometria, não gosto.
+     * A borda de um gradiente de 135deg é a reta x+y=c, com c = parada ×
+     * 3000. Em 38% ela é x+y=1140, e os cantos do bloco de texto (x de 200
+     * a 880, y de 240 a 840) somam de 440 a 1720 — ou seja, a borda
+     * atravessava a frase pelo meio e cada linha ficava apoiada em dois
+     * fundos. Saiu assim em produção: "Salve este vídeo / antes da sua /
+     * próxima proposta" com um corte diagonal no meio.
+     *
+     * Em 60% a reta é x+y=1800, passa 80px além do canto mais distante do
+     * texto, e a frase inteira fica de um lado só. O bloco continua grande
+     * e a borda continua dura: ela só deixou de cortar palavra.
      */
     fundo: (l) => `
-          linear-gradient(135deg, ${luz(l, 0.14)} 0 38%, transparent 38%),
+          linear-gradient(135deg, ${luz(l, 0.14)} 0 60%, transparent 60%),
           linear-gradient(315deg, ${tinta(l, 0.06)} 0 30%, transparent 30%),
           radial-gradient(760px 760px at 50% 56%, ${luz(l, 0.1)}, transparent 70%),
           var(--fundo)`,
@@ -281,10 +293,20 @@ export const CENARIOS: Cenario[] = [
     /*
      * Um bloco de canto arredondado em vez de curva: a mesma linguagem
      * reta dos blocos de cima.
+     *
+     * Mas SAINDO do quadro pelos lados. Com `left: 60px; right: 60px` os
+     * dois cantos arredondados ficavam à vista e o rodapé virava um
+     * retângulo fechado de contorno aceso, com 460px de altura visível e
+     * nada dentro: o olho lia um cartão vazio esperando conteúdo, não um
+     * chão. É o mesmo defeito que o Amassado teve, por outro caminho.
+     *
+     * Com -160px os cantos de 120px caem fora do quadro e o que sobra é
+     * uma linha de horizonte reta com o filete no destaque — geométrica,
+     * como o cenário pede, e sem fechar forma nenhuma.
      */
     base: (l) => `
-        left: 60px;
-        right: 60px;
+        left: -160px;
+        right: -160px;
         bottom: -640px;
         height: 1100px;
         border-radius: 120px 120px 0 0;
