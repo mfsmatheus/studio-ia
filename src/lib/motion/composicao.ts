@@ -719,9 +719,22 @@ export function gerarComposicao(entrada: EntradaMotion): string {
    */
   const ultimaCena = entrada.cenas[entrada.cenas.length - 1];
   const ultimaPalavra = ultimaCena?.palavras[ultimaCena.palavras.length - 1];
-  const duracaoFilme = ultimaPalavra
-    ? Math.max(duracao, ultimaPalavra.inicio + MINIMO_LINHA_FINAL)
-    : duracao;
+  /*
+   * No palco o filme NÃO estica. `duracao` ali é a do vídeo do avatar, e
+   * esticar além dela apaga a pessoa antes do fim: o terço de baixo vira
+   * preto justo no fecho, que é o pior lugar possível para quadro vazio.
+   * Medido num reel de verdade: o avatar acabava em 23,55s e o filme ia
+   * até 25,10 — um segundo e meio de buraco embaixo da pílula.
+   *
+   * O preço é a linha de fecho ganhar menos tempo que MINIMO_LINHA_FINAL.
+   * Vale a troca: no palco a pessoa está falando até o último quadro e a
+   * pílula já está na tela desde o começo da cena, então a linha não
+   * depende do silêncio do fim para ser lida.
+   */
+  const duracaoFilme =
+    ultimaPalavra && !palco
+      ? Math.max(duracao, ultimaPalavra.inicio + MINIMO_LINHA_FINAL)
+      : duracao;
 
   const total = duracaoFilme.toFixed(3);
 
