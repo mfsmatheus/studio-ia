@@ -181,13 +181,35 @@ const ICONE_MAIS = '<path d="M12 5v14" /><path d="M5 12h14" />';
 const ICONE_CONFERE = '<path d="M4 13l5 5L20 6" />';
 const ICONE_SETA = '<path d="M4 12h14" /><path d="M13 6l6 6-6 6" />';
 
-const CHAMADAS: { teste: RegExp; icone: string }[] = [
-  { teste: /^(salv|guard)/, icone: ICONE_MARCADOR },
-  { teste: /^(coment|responda|responde)/, icone: ICONE_BALAO },
-  { teste: /^(compartilh|envi|mand|encaminh|chama|chame)/, icone: ICONE_AVIAO },
-  { teste: /^(segu|siga|inscrev|ativ)/, icone: ICONE_MAIS },
-  { teste: /^(marqu|marca|agend|anot|lembr)/, icone: ICONE_CONFERE },
-  { teste: /^(cliqu|clica|link|acess|baix|abra|abre|pede|peça)/, icone: ICONE_SETA },
+/*
+ * `gemeos` são os ícones do motivo que dizem a MESMA coisa que a pílula.
+ *
+ * Saiu assim em produção: "Salve este vídeo antes da sua próxima
+ * proposta" fechava com um marcador dentro da pílula e o mesmo marcador
+ * de novo, grande, como motivo logo abaixo. A cena gastava dois elementos
+ * para dizer uma coisa só. Quando isso acontece, quem cede é a pílula: o
+ * desenho grande é a massa que preenche o quadro, e a pílula continua
+ * lendo como botão só com a borda e as maiúsculas.
+ */
+const CHAMADAS: { teste: RegExp; icone: string; gemeos: string[] }[] = [
+  { teste: /^(salv|guard)/, icone: ICONE_MARCADOR, gemeos: ["bookmark"] },
+  { teste: /^(coment|responda|responde)/, icone: ICONE_BALAO, gemeos: ["message-circle"] },
+  {
+    teste: /^(compartilh|envi|mand|encaminh|chama|chame)/,
+    icone: ICONE_AVIAO,
+    gemeos: ["mail", "message-circle", "link", "phone"],
+  },
+  { teste: /^(segu|siga|inscrev|ativ)/, icone: ICONE_MAIS, gemeos: ["bell", "users", "user"] },
+  {
+    teste: /^(marqu|marca|agend|anot|lembr)/,
+    icone: ICONE_CONFERE,
+    gemeos: ["calendar", "circle-check", "list-checks", "clock"],
+  },
+  {
+    teste: /^(cliqu|clica|link|acess|baix|abra|abre|pede|peça)/,
+    icone: ICONE_SETA,
+    gemeos: ["link"],
+  },
 ];
 
 /*
@@ -208,7 +230,9 @@ const FUNCIONAIS = /^(para|pra|de|do|da|dos|das|no|na|nos|nas|em|com|ao|aos|à|�
 const PALAVRAS_ROTULO = 3;
 const LIMITE_ROTULO = 26;
 
-function chamadaDaCena(cena: Cena): { rotulo: string; icone: string; quando: number } | null {
+function chamadaDaCena(
+  cena: Cena,
+): { rotulo: string; icone: string; gemeos: string[]; quando: number } | null {
   for (let i = 0; i < cena.palavras.length; i++) {
     const nua = cena.palavras[i].texto.toLowerCase().replace(/[^a-záàâãéêíóôõúç]/g, "");
     const familia = CHAMADAS.find((c) => c.teste.test(nua));
@@ -232,6 +256,7 @@ function chamadaDaCena(cena: Cena): { rotulo: string; icone: string; quando: num
     return {
       rotulo: partes.join(" ").toUpperCase(),
       icone: familia.icone,
+      gemeos: familia.gemeos,
       quando: cena.palavras[i].inicio,
     };
   }
@@ -315,6 +340,8 @@ function marcacaoDaCena(
   const solo = figura.trim() === "";
   const corpo = corpoDaFrase(cena.palavras, solo);
   const chamada = ultima ? chamadaDaCena(cena) : null;
+  // Pílula e motivo dizendo a mesma coisa: a pílula larga o ícone.
+  const repeteOMotivo = Boolean(chamada && dados.icone && chamada.gemeos.includes(dados.icone.chave));
 
   const palavras = cena.palavras
     .map((palavra, i) => {
@@ -342,7 +369,11 @@ function marcacaoDaCena(
             ${
               chamada
                 ? `<div class="chamada" id="chamada${indice}">
-              <svg viewBox="0 0 24 24" fill="none">${chamada.icone}</svg>
+              ${
+                repeteOMotivo
+                  ? ""
+                  : `<svg viewBox="0 0 24 24" fill="none">${chamada.icone}</svg>`
+              }
               <span>${escapar(chamada.rotulo)}</span>
             </div>`
                 : ""
