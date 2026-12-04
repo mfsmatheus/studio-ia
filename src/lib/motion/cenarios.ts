@@ -367,13 +367,28 @@ export const CENARIOS: Cenario[] = [
         0.2,
         "normal",
       ),
+    /*
+     * Degradê longo, sem borda. A primeira versão era uma faixa reta de
+     * 420px com `border-top` — a "borda da folha". Nos testes com fundo
+     * liso passava; com a foto atrás virou um risco atravessando o quadro,
+     * porque a faixa lavava a textura e o corte ficava à vista.
+     *
+     * Agora a tinta é mais forte embaixo e some para cima ao longo de
+     * 760px, então o rodapé fecha o quadro sem cortar nada. O `bottom`
+     * negativo é folga para o tween que move o elemento 34px para cima:
+     * em zero apareceria uma fresta na borda de baixo.
+     */
     base: (l) => `
         left: 0;
         right: 0;
         bottom: -60px;
-        height: 420px;
-        border-top: 2px solid ${comAlfa(l.cores.destaque, l.arco * 0.9)};
-        background: linear-gradient(0deg, transparent 0%, ${luz(l, 0.07)} 100%);`,
+        height: 760px;
+        background: linear-gradient(
+          0deg,
+          ${luz(l, 0.1)} 0%,
+          ${luz(l, 0.05)} 34%,
+          transparent 100%
+        );`,
   },
 ];
 
