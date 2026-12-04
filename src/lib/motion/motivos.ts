@@ -150,6 +150,18 @@ const proporcao: Motivo = {
   },
 };
 
+/*
+ * "30 dias" -> { numero: 30, resto: " dias" }. Devolve null quando o
+ * rótulo não começa com número, e aí ele é escrito de uma vez, sem subir.
+ */
+function contagem(rotulo: string): { numero: number; resto: string } | null {
+  const achado = /^(\d[\d.]*)(.*)$/.exec(rotulo.trim());
+  if (!achado) return null;
+  const numero = Number(achado[1].replace(/\./g, ""));
+  if (!Number.isFinite(numero) || numero <= 0) return null;
+  return { numero, resto: achado[2] };
+}
+
 /* ------------------------------------------------------------------ */
 /* Linha de tempo — "15 dias", "em 3 meses"                            */
 /* ------------------------------------------------------------------ */
@@ -174,7 +186,9 @@ const tempo: Motivo = {
             rotulo
               ? `<text id="${p}rot" x="${n(MOTIVO_LARGURA / 2)}" y="${n(
                   y - 60,
-                )}" style="fill:${DESTAQUE}" font-size="72" font-weight="800" text-anchor="middle">${rotulo}</text>`
+                )}" style="fill:${DESTAQUE}" font-size="72" font-weight="800" text-anchor="middle">${
+                  contagem(rotulo) ? `0${contagem(rotulo)!.resto}` : rotulo
+                }</text>`
               : ""
           }`;
   },
@@ -202,6 +216,22 @@ const tempo: Motivo = {
           inicio + 0.3
         ).toFixed(3)});`,
       );
+
+      /*
+       * O número sobe de zero junto com o trilho. O texto é reescrito a
+       * cada quadro por onUpdate — GSAP dispara o callback também quando a
+       * linha do tempo é buscada, que é como o render anda.
+       */
+      const conta = contagem(rotulos[0]);
+      if (conta) {
+        linhas.push(
+          `  { const alvo${p} = { v: 0 }; tl.to(alvo${p}, { v: ${conta.numero}, duration: ${corrida.toFixed(
+            3,
+          )}, ease: "power1.out", immediateRender: false, onUpdate: () => { const e = document.getElementById("${p}rot"); if (e) e.textContent = Math.round(alvo${p}.v).toLocaleString("pt-BR") + ${JSON.stringify(
+            conta.resto,
+          )}; } }, ${(inicio + 0.3).toFixed(3)}); }`,
+        );
+      }
     }
 
     return linhas.join("\n");

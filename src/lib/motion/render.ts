@@ -70,6 +70,11 @@ export type PedidoMotion = {
    */
   look?: LookId | null;
   cenario?: CenarioId | null;
+  /*
+   * A etiqueta em maiúsculas acima da frase. Vem do título do vídeo, que
+   * é o tema digitado na criação — nada novo é pedido ao usuário.
+   */
+  etiqueta?: string | null;
 };
 
 function executar(bin: string, args: string[], opcoes: { cwd?: string; limiteMs?: number } = {}) {
@@ -302,6 +307,7 @@ async function renderizar(pedido: PedidoMotion, pasta: string): Promise<string> 
       audio: "narracao.mp3",
       look: pedido.look,
       cenario: pedido.cenario,
+      etiqueta: pedido.etiqueta,
     }),
     "utf8",
   );
@@ -357,7 +363,7 @@ export async function renderizarMotion(pedido: PedidoMotion): Promise<void> {
    */
   const { data: linha, error: erroVisual } = await supabase
     .from("videos")
-    .select("look, cenario")
+    .select("look, cenario, title")
     .eq("id", pedido.videoId)
     .maybeSingle();
 
@@ -369,7 +375,12 @@ export async function renderizarMotion(pedido: PedidoMotion): Promise<void> {
 
   try {
     const saida = await renderizar(
-      { ...pedido, look: linha?.look ?? null, cenario: linha?.cenario ?? null },
+      {
+        ...pedido,
+        look: linha?.look ?? null,
+        cenario: linha?.cenario ?? null,
+        etiqueta: linha?.title ?? null,
+      },
       pasta,
     );
     const mp4 = await readFile(saida);

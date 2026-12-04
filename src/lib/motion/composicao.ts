@@ -20,7 +20,7 @@ import {
   MOTIVO_X,
 } from "./motivos";
 import { cenarioPorId, type CenarioId } from "./cenarios";
-import { lookPorId, type LookId } from "./looks";
+import { comAlfa, lookPorId, type LookId } from "./looks";
 
 /** Uma palavra e o segundo em que ela é falada. */
 export type Palavra = { texto: string; inicio: number };
@@ -41,6 +41,12 @@ export type EntradaMotion = {
   look?: LookId | null;
   /** O que fica desenhado atrás do texto. Ausente = o padrão (Horizonte). */
   cenario?: CenarioId | null;
+  /*
+   * A linha miúda em maiúsculas acima da frase. É o tema que a pessoa
+   * digitou na criação — serve de etiqueta editorial e não custa nada a
+   * ela, porque o campo já existia.
+   */
+  etiqueta?: string | null;
 };
 
 /*
@@ -105,7 +111,147 @@ function corpoDaFrase(palavras: Palavra[], solo: boolean): number {
   return solo ? Math.round(base * 1.2) : base;
 }
 
-function marcacaoDaCena(cena: Cena, indice: number): string {
+/*
+ * A pílula de chamada.
+ *
+ * A última frase do roteiro quase sempre pede alguma coisa — "salve este
+ * vídeo", "comenta aqui", "segue para mais". Falada, a ordem passa em
+ * dois segundos; escrita na pílula do quadro que congela, ela fica na
+ * tela enquanto a pessoa decide. É o fecho dos dois reels de referência.
+ *
+ * O rótulo sai do PRÓPRIO roteiro, não de uma lista de chamadas prontas:
+ * estampar "LINK NA BIO" num vídeo que não tem link é pôr palavra na
+ * boca de quem escreveu. Se a última cena não pede nada, não há pílula.
+ */
+const ICONE_MARCADOR = '<path d="M7 3h10v18l-5-4-5 4z" />';
+const ICONE_BALAO = '<path d="M4 5h16v11H9l-5 4z" />';
+const ICONE_AVIAO = '<path d="M22 2 2 9l9 4 4 9z" /><path d="M22 2 11 13" />';
+const ICONE_MAIS = '<path d="M12 5v14" /><path d="M5 12h14" />';
+const ICONE_CONFERE = '<path d="M4 13l5 5L20 6" />';
+const ICONE_SETA = '<path d="M4 12h14" /><path d="M13 6l6 6-6 6" />';
+
+const CHAMADAS: { teste: RegExp; icone: string }[] = [
+  { teste: /^(salv|guard)/, icone: ICONE_MARCADOR },
+  { teste: /^(coment|responda|responde)/, icone: ICONE_BALAO },
+  { teste: /^(compartilh|envi|mand|encaminh|chama|chame)/, icone: ICONE_AVIAO },
+  { teste: /^(segu|siga|inscrev|ativ)/, icone: ICONE_MAIS },
+  { teste: /^(marqu|marca|agend|anot|lembr)/, icone: ICONE_CONFERE },
+  { teste: /^(cliqu|clica|link|acess|baix|abra|abre|pede|peça)/, icone: ICONE_SETA },
+];
+
+/*
+ * Onde o rótulo para. Conjunção e "se/quando/caso" começam outra coisa — a
+ * segunda ordem da frase, ou a condição dela — e na pílula só cabe uma. O
+ * teto de três palavras é o que impede um pedaço de oração de virar
+ * chamada: "comenta aqui se quer o modelo" vira COMENTA AQUI, não
+ * "COMENTA AQUI SE QUER O".
+ */
+const EMENDAS =
+  /^(e|ou|mas|que|porque|pois|então|se|quando|caso|antes|depois|quem|qual|quais|onde|como|quanto)$/;
+/*
+ * Nenhum rótulo termina em preposição ou artigo. Sem isto, "manda para
+ * quem precisa saber" para em "quem" e estampa MANDA PARA — meia ordem.
+ * Aparado, vira MANDA, que é a ordem inteira.
+ */
+const FUNCIONAIS = /^(para|pra|de|do|da|dos|das|no|na|nos|nas|em|com|ao|aos|à|às|a|o|os|as|por|até)$/;
+const PALAVRAS_ROTULO = 3;
+const LIMITE_ROTULO = 26;
+
+function chamadaDaCena(cena: Cena): { rotulo: string; icone: string; quando: number } | null {
+  for (let i = 0; i < cena.palavras.length; i++) {
+    const nua = cena.palavras[i].texto.toLowerCase().replace(/[^a-záàâãéêíóôõúç]/g, "");
+    const familia = CHAMADAS.find((c) => c.teste.test(nua));
+    if (!familia) continue;
+
+    const partes: string[] = [];
+    for (let j = i; j < cena.palavras.length; j++) {
+      const bruta = cena.palavras[j].texto;
+      const limpa = bruta.replace(/[.,;:!?]+$/, "");
+      if (j > i && EMENDAS.test(limpa.toLowerCase())) break;
+      if (partes.length >= PALAVRAS_ROTULO) break;
+      if ([...partes, limpa].join(" ").length > LIMITE_ROTULO) break;
+      partes.push(limpa);
+      if (/[.,;:!?]$/.test(bruta)) break;
+    }
+    while (partes.length > 1 && FUNCIONAIS.test(partes[partes.length - 1].toLowerCase())) {
+      partes.pop();
+    }
+    if (partes.length === 0) continue;
+
+    return {
+      rotulo: partes.join(" ").toUpperCase(),
+      icone: familia.icone,
+      quando: cena.palavras[i].inicio,
+    };
+  }
+  return null;
+}
+
+/*
+ * As fagulhas.
+ *
+ * Posições e tempos saem de um gerador congruente com semente fixa, não
+ * de Math.random: o render tem que dar o mesmo filme toda vez que rodar,
+ * e número sorteado em tempo de execução faria cada quadro do mesmo
+ * instante sair diferente.
+ *
+ * Cada fagulha faz UMA travessia, sem repeat. É o que torna o efeito
+ * seguro quando o runtime busca um quadro qualquer da linha do tempo em
+ * vez de tocar do começo.
+ */
+const FAGULHAS = 14;
+
+function fagulhasDoFilme(duracao: number): { marcacao: string; tweens: string } {
+  let semente = 20261203;
+  const sorteio = () => {
+    semente = (semente * 1664525 + 1013904223) % 4294967296;
+    return semente / 4294967296;
+  };
+
+  const spans: string[] = [];
+  const linhas: string[] = [];
+
+  for (let i = 0; i < FAGULHAS; i += 1) {
+    const x = 4 + sorteio() * 92;
+    const tamanho = 3 + sorteio() * 4;
+    const brilho = 0.3 + sorteio() * 0.35;
+    const subida = 7 + sorteio() * 9;
+    const quando = sorteio() * duracao - sorteio() * subida;
+    const desvio = (sorteio() - 0.5) * 120;
+
+    spans.push(
+      `<span id="fg${i}" style="left: ${x.toFixed(2)}%; width: ${tamanho.toFixed(
+        1,
+      )}px; height: ${tamanho.toFixed(1)}px"></span>`,
+    );
+
+    const t = Math.max(0, quando);
+    const resto = Math.max(1.5, Math.min(subida, duracao - t));
+
+    linhas.push(
+      `  tl.fromTo("#fg${i}", { y: 0, x: 0 }, { y: -${ALTURA + 80}, x: ${desvio.toFixed(
+        0,
+      )}, duration: ${resto.toFixed(3)}, ease: "none", immediateRender: false }, ${t.toFixed(3)});`,
+      `  tl.fromTo("#fg${i}", { opacity: 0 }, { opacity: ${brilho.toFixed(
+        2,
+      )}, duration: ${(resto * 0.2).toFixed(
+        3,
+      )}, ease: "none", immediateRender: false }, ${t.toFixed(3)});`,
+      `  tl.to("#fg${i}", { opacity: 0, duration: ${(resto * 0.45).toFixed(
+        3,
+      )}, ease: "none" }, ${(t + resto * 0.55).toFixed(3)});`,
+    );
+  }
+
+  return { marcacao: spans.join("\n          "), tweens: linhas.join("\n") };
+}
+
+function marcacaoDaCena(
+  cena: Cena,
+  indice: number,
+  ultima: boolean,
+  etiqueta: string,
+): string {
   const { motivo, dados } = motivoDaCena(cena);
   const figura = motivo.marcacao(`m${indice}`, dados);
 
@@ -117,6 +263,7 @@ function marcacaoDaCena(cena: Cena, indice: number): string {
    */
   const solo = figura.trim() === "";
   const corpo = corpoDaFrase(cena.palavras, solo);
+  const chamada = ultima ? chamadaDaCena(cena) : null;
 
   const palavras = cena.palavras
     .map((palavra, i) => {
@@ -133,10 +280,20 @@ function marcacaoDaCena(cena: Cena, indice: number): string {
         data-track-kind="graphics"
       >
         <div class="cena-interna" id="cena${indice}i">
+          ${ultima ? `<div class="estouro" id="estouro${indice}"></div>` : ""}
           <div class="cena-texto" style="font-size: ${corpo}px">
+            ${etiqueta ? `<p class="etiqueta">${escapar(etiqueta)}</p>` : ""}
             <p class="frase">
               ${palavras}
             </p>
+            ${
+              chamada
+                ? `<div class="chamada" id="chamada${indice}">
+              <svg viewBox="0 0 24 24" fill="none">${chamada.icone}</svg>
+              <span>${escapar(chamada.rotulo)}</span>
+            </div>`
+                : ""
+            }
           </div>
           ${
             solo
@@ -176,6 +333,33 @@ function tweensDaCena(cena: Cena, indice: number, ultima: boolean): string {
    * chamada na tela é o que o espectador lê antes de passar o dedo. Sair
    * com fade deixaria o fim no fundo vazio.
    */
+  if (ultima) {
+    /*
+     * O estouro abre junto com a última cena e fica. É o fecho dos vídeos
+     * de referência: a luz cresce atrás do desenho e o quadro congela
+     * aceso, em vez de parar num ícone sozinho no escuro.
+     */
+    linhas.push(
+      `  tl.fromTo("#estouro${indice}", { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 1.1, ease: "power2.out", immediateRender: false }, ${(
+        cena.inicio + 0.1
+      ).toFixed(3)});`,
+    );
+
+    /*
+     * A pílula sobe no segundo em que o verbo é falado, não no começo da
+     * cena: a ordem escrita chega junto com a ordem dita.
+     */
+    const chamada = chamadaDaCena(cena);
+    if (chamada) {
+      linhas.push(
+        `  tl.fromTo("#chamada${indice}", { opacity: 0, y: 22, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.6)", immediateRender: false }, ${Math.max(
+          cena.inicio + 0.2,
+          chamada.quando,
+        ).toFixed(3)});`,
+      );
+    }
+  }
+
   if (!ultima) {
     linhas.push(
       `  tl.to("#cena${indice}i", { y: -28, opacity: 0, duration: 0.3, ease: "power2.in" }, ${(cena.fim - 0.3).toFixed(3)});`,
@@ -247,6 +431,17 @@ export function gerarComposicao(entrada: EntradaMotion): string {
   const { duracao, audio } = entrada;
   const look = lookPorId(entrada.look);
   const cenario = cenarioPorId(entrada.cenario);
+  /*
+   * Caixa alta e curta. Acima de ~34 caracteres a linha quebra em duas e
+   * come a altura reservada para a frase, então o resto é cortado.
+   */
+  const etiqueta = (entrada.etiqueta ?? "").trim().slice(0, 28).toUpperCase();
+  /*
+   * Ela fica colada na frase, e as duas juntas é que são centralizadas na
+   * banda. Presa ao TOPO da banda ela caía fora da zona segura do Reels e
+   * do Shorts, que recuam mais o topo que o TikTok — o `check` reclamou de
+   * `outside_safe_zone` em todas as cenas.
+   */
   const { cores } = look;
 
   /*
@@ -280,7 +475,11 @@ export function gerarComposicao(entrada: EntradaMotion): string {
     }))
     .filter((cena) => cena.fim - cena.inicio > 0.2);
 
-  const marcacao = cenas.map(marcacaoDaCena).join("\n");
+  const faisca = fagulhasDoFilme(duracaoFilme);
+  const fagulhas = faisca.marcacao;
+  const marcacao = cenas
+    .map((cena, i) => marcacaoDaCena(cena, i, i === cenas.length - 1, etiqueta))
+    .join("\n");
   const tweens = cenas
     .map((cena, i) => tweensDaCena(cena, i, i === cenas.length - 1))
     .join("\n");
@@ -347,6 +546,20 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         position: absolute;
         inset: 0;
       }
+      /*
+       * 28px é o chão de leitura do check (2,6% do lado curto). Em 26 a
+       * etiqueta passava, mas com aviso: num celular ela some.
+       */
+      .etiqueta {
+        margin-bottom: 26px;
+        color: var(--destaque);
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.26em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        overflow: hidden;
+      }
       .cena-texto {
         position: absolute;
         left: 0;
@@ -354,6 +567,7 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         top: ${FAIXA_TOPO}px;
         height: ${FAIXA_BASE - FAIXA_TOPO}px;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
         padding: 0 ${MARGEM_LATERAL}px;
@@ -376,6 +590,77 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         width: ${MOTIVO_CAIXA_LARGURA}px;
         height: ${MOTIVO_CAIXA_ALTURA}px;
         overflow: visible;
+      }
+      /*
+       * As fagulhas sobem o filme inteiro, cada uma no seu tempo. Não há
+       * repeat: cada uma faz uma travessia só, de baixo para cima, o que
+       * é seguro quando o runtime busca um quadro qualquer da linha do
+       * tempo em vez de tocar do início.
+       */
+      #fagulhas {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      #fagulhas span {
+        position: absolute;
+        bottom: -40px;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--destaque);
+        opacity: 0;
+      }
+      /*
+       * O estouro da última cena. Fica atrás do desenho e é um div, não um
+       * elemento SVG: scale com origem percentual em SVG desloca a
+       * figura, e em HTML não — aqui a origem é o centro da caixa.
+       */
+      .estouro {
+        position: absolute;
+        left: 50%;
+        top: ${MOTIVO_TOPO + MOTIVO_CAIXA_ALTURA / 2}px;
+        width: 1100px;
+        height: 1100px;
+        margin: -550px 0 0 -550px;
+        border-radius: 50%;
+        opacity: 0;
+        background: radial-gradient(
+          50% 50% at 50% 50%,
+          ${comAlfa(cores.destaque, 0.3)},
+          ${comAlfa(cores.destaque, 0.08)} 42%,
+          transparent 70%
+        );
+      }
+      /*
+       * A pílula de chamada. Fica na coluna da faixa de texto, abaixo da
+       * frase, e não solta no quadro: posicionada à mão ela encostaria no
+       * desenho numa frase longa, e a zona segura do Reels é mais apertada
+       * em cima do que a do TikTok.
+       */
+      .chamada {
+        margin-top: 34px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 16px 34px;
+        border-radius: 999px;
+        border: 2px solid var(--destaque);
+        background: ${comAlfa(cores.destaque, 0.12)};
+        color: var(--destaque);
+        font-size: 34px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        white-space: nowrap;
+        opacity: 0;
+      }
+      .chamada svg {
+        width: 34px;
+        height: 34px;
+        stroke: var(--destaque);
+        stroke-width: 2.2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
       }
       .frase {
         color: var(--texto);
@@ -403,6 +688,7 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         <!-- O arco sangra para fora do quadro de propósito: é o que faz a
              curva ler como curva e não como uma faixa colada na borda. -->
         <div id="base" data-layout-allow-overflow></div>
+        <div id="fagulhas">${fagulhas}</div>
       </div>
 
 ${marcacao}
@@ -429,6 +715,8 @@ ${marcacao}
        */
       tl.fromTo("#grade", { xPercent: 0, yPercent: 0 }, { xPercent: -3, yPercent: -4, duration: ${total}, ease: "none", immediateRender: false }, 0);
       tl.fromTo("#base", { y: 34 }, { y: -34, duration: ${total}, ease: "none", immediateRender: false }, 0);
+
+${faisca.tweens}
 
 ${tweens}
 
