@@ -194,7 +194,14 @@ const tempo: Motivo = {
   },
 
   tweens: (p, inicio, duracao, { rotulos = [] }) => {
-    const corrida = Math.min(duracao * 0.8, 2.4);
+    /*
+     * A corrida fecha bem antes do corte, não em cima dele. Medido num
+     * render: com 80% da cena o contador chegava a 60 a 0,4s do fim e o
+     * número final — que é o que a pessoa precisa ler — passava voando.
+     * O trilho e a ponta andam na mesma conta, senão o número fecharia
+     * com a bolinha ainda no meio do caminho.
+     */
+    const corrida = Math.min(duracao * 0.6, 1.8);
     const linhas = [
       // strokeDashoffset, não drawSVG: o DrawSVGPlugin é do clube pago do
       // GSAP e não vem no pacote livre que a composição carrega.

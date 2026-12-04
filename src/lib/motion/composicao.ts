@@ -199,7 +199,7 @@ function chamadaDaCena(cena: Cena): { rotulo: string; icone: string; quando: num
  * seguro quando o runtime busca um quadro qualquer da linha do tempo em
  * vez de tocar do começo.
  */
-const FAGULHAS = 14;
+const FAGULHAS = 22;
 
 function fagulhasDoFilme(duracao: number): { marcacao: string; tweens: string } {
   let semente = 20261203;
@@ -213,9 +213,9 @@ function fagulhasDoFilme(duracao: number): { marcacao: string; tweens: string } 
 
   for (let i = 0; i < FAGULHAS; i += 1) {
     const x = 4 + sorteio() * 92;
-    const tamanho = 3 + sorteio() * 4;
-    const brilho = 0.3 + sorteio() * 0.35;
-    const subida = 7 + sorteio() * 9;
+    const tamanho = 7 + sorteio() * 9;
+    const brilho = 0.55 + sorteio() * 0.35;
+    const subida = 5 + sorteio() * 7;
     const quando = sorteio() * duracao - sorteio() * subida;
     const desvio = (sorteio() - 0.5) * 120;
 
@@ -605,10 +605,16 @@ export function gerarComposicao(entrada: EntradaMotion): string {
       #fagulhas span {
         position: absolute;
         bottom: -40px;
-        width: 5px;
-        height: 5px;
         border-radius: 50%;
         background: var(--destaque);
+        /*
+         * Dois halos, não um. Ponto sólido de 6px num quadro de 1080 lê
+         * como poeira na lente; o que faz virar brasa é a luz em volta,
+         * e um halo só, fraco, some no fundo escuro.
+         */
+        box-shadow:
+          0 0 10px ${comAlfa(cores.destaque, 0.9)},
+          0 0 26px ${comAlfa(cores.destaque, 0.45)};
         opacity: 0;
       }
       /*
