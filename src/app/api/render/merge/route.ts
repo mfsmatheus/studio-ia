@@ -5,7 +5,11 @@ import { join } from "node:path";
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { clipesDasCenas, type ClipeEscolhido } from "@/lib/broll/pixabay";
+import {
+  clipesDasCenas,
+  type ChavesDoAcervo,
+  type ClipeEscolhido,
+} from "@/lib/broll/acervo";
 import { ehVocabulario, type VocabularioId } from "@/lib/broll/vocabulario";
 import { optionalEnv } from "@/lib/env";
 import type { Cena } from "@/lib/motion/composicao";
@@ -140,10 +144,17 @@ function lerPalavras(valor: unknown) {
 
 /*
  * O recorte para 9:16 em 720x1280. `increase` amplia até cobrir os dois
- * lados e o `crop` tira o excesso pelo centro — funciona tanto para clipe
- * horizontal quanto vertical, sem deixar faixa preta. O acervo do Pixabay
- * é quase todo horizontal e a busca de vídeos dele não tem filtro de
- * orientação, então o enquadramento vertical é resolvido aqui.
+ * lados e o `crop` tira o excesso pelo centro, sem deixar faixa preta.
+ *
+ * **Quanto custa depende do que chega, e essa é a razão do Pexels.** Um
+ * 1920x1080 vira 2276x1280 na escala e o crop guarda 720 dessas colunas:
+ * 32%, dois terços do quadro fora. Um 1080x1920 vira 720x1280 exatos e o
+ * crop não tira uma coluna. Mesmo filtro, custo zero — por isso o
+ * conserto do enquadramento foi mudar a fonte, e não ficar inventando
+ * recorte mais esperto aqui.
+ *
+ * O filtro fica porque o Pixabay segue atrás, e porque "em pé" nem sempre
+ * é 9:16: um 1080x1350 ainda perde 30%.
  *
  * `fps` e `setsar` não são enfeite: o concat exige que todos os trechos
  * cheguem com a mesma taxa e o mesmo pixel aspect, e clipe de banco vem
@@ -277,11 +288,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const chavePixabay = optionalEnv("PIXABAY_API_KEY");
+  /*
+   * Duas fontes, e basta UMA para o b-roll sair. O Pexels é o que entrega
+   * clipe filmado em pé, que atravessa o render sem perder largura; o
+   * Pixabay é o único com tag, que é onde os filtros enxergam. Faltando
+   * os dois é que não há o que buscar.
+   */
+  const chaves: ChavesDoAcervo = {
+    pixabay: optionalEnv("PIXABAY_API_KEY"),
+    pexels: optionalEnv("PEXELS_API_KEY"),
+  };
+  const temAcervo = Boolean(chaves.pixabay || chaves.pexels);
 
-  if (palavrasCruas && !chavePixabay) {
+  if (palavrasCruas && !temAcervo) {
     return NextResponse.json(
-      { error: "PIXABAY_API_KEY não configurada no servidor." },
+      { error: "Nenhuma chave de acervo (PEXELS_API_KEY ou PIXABAY_API_KEY) no servidor." },
       { status: 503 },
     );
   }
@@ -296,7 +317,7 @@ export async function POST(request: NextRequest) {
 
     let creditos: ClipeEscolhido[] = [];
 
-    if (palavrasCruas && chavePixabay) {
+    if (palavrasCruas && temAcervo) {
       if (!duracaoNarracao) {
         throw new Error("não consegui medir a duração da narração (ffprobe falhou)");
       }
@@ -326,7 +347,7 @@ export async function POST(request: NextRequest) {
         ];
       }
 
-      const escolhidos = await clipesDasCenas(chavePixabay, cenas, vocabulario);
+      const escolhidos = await clipesDasCenas(chaves, cenas, vocabulario);
 
       /*
        * Cena sem clipe próprio herda o da anterior — e, se a primeira é
@@ -364,6 +385,18 @@ export async function POST(request: NextRequest) {
         ),
       );
 
+      /*
+       * Uma linha no log por render. Cada defeito de b-roll até aqui
+       * custou baixar o MP4, achar os cortes e olhar quadro a quadro
+       * para descobrir O QUE tinha sido buscado. Isto responde de graça.
+       */
+      console.log(
+        "[broll] " +
+          creditos
+            .map((c) => `${c.termo}/${c.fonte}${c.emPe ? "" : " (deitado)"}`)
+            .join(" | "),
+      );
+
       const arquivos = creditos.map((c) => caminhoPorUrl.get(c.url) as string);
       await montarCortes(arquivos, cenas, entradaAudio, saida, duracaoNarracao);
     } else {
@@ -388,8 +421,19 @@ export async function POST(request: NextRequest) {
       video_url: url,
       bytes: final.byteLength,
       cortes: creditos.length,
-      // Para o crédito ao autor, que o app ainda não exibe.
-      creditos: creditos.map((c) => ({ termo: c.termo, autor: c.autor, pagina: c.pagina })),
+      emPe: creditos.filter((c) => c.emPe).length,
+      /*
+       * Para o crédito ao autor, que o app ainda não exibe — e a licença
+       * do Pexels EXIGE link visível para o acervo e para quem filmou.
+       * Dívida anotada, não escolha.
+       */
+      creditos: creditos.map((c) => ({
+        termo: c.termo,
+        fonte: c.fonte,
+        emPe: c.emPe,
+        autor: c.autor,
+        pagina: c.pagina,
+      })),
     });
   } catch (causa) {
     const motivo = causa instanceof Error ? causa.message : "erro desconhecido";

@@ -42,6 +42,7 @@ services:
       # Sem ela a rota /api/render/merge devolve 503 quando o n8n manda
       # `words`; o caminho antigo (clip_url) segue funcionando sem.
       PIXABAY_API_KEY: ${PIXABAY_API_KEY}
+      PEXELS_API_KEY: ${PEXELS_API_KEY}
 
       # Asaas
       ASAAS_API_KEY: ${ASAAS_API_KEY}
