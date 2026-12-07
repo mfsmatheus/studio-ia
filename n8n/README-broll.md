@@ -40,10 +40,21 @@ Qual formato? ──(broll)──> Baixar narracao (broll) ──> Alinhar narra
                                                       Avisar o app (pronto)
 ```
 
+O Ctrl+V traz os dois nós e só a ligação **entre eles**. Tudo que
+aponta para nó que já existia no fluxo chega solto — são quatro linhas
+à mão, e apagar o `Achou clipe?` tira a última que o `Juntar no
+servidor` ainda tinha, então ele fica sem entrada nenhuma até a nº 2.
+
 1. **`Qual formato?` saída `broll`**: hoje vai para o `Buscar cena
    (Pixabay)`. Desfaz e liga no **`Baixar narracao (broll)`**.
 
-2. **Abre o `Juntar no servidor`** e troca o corpo. Era
+2. **`Alinhar narracao (broll)` saída `Success` → `Juntar no servidor`.**
+
+3. **A saída `Error` dos dois nós novos → `Avisar o app (erro)`.** Como
+   sempre: sem elas, falha deixa o vídeo preso em "renderizando" com o
+   crédito gasto.
+
+4. **Abre o `Juntar no servidor`** e troca o corpo. Era
    `{ video_id, user_id, clip_url, audio_url }`; passa a ser:
 
    ```
@@ -60,12 +71,9 @@ Qual formato? ──(broll)──> Baixar narracao (broll) ──> Alinhar narra
    substituindo gente") não rende termo de busca nenhum, e aí vale o
    assunto do vídeo. É o `cena_busca` que o `Preparar` já calcula.
 
-3. **A saída `Error` dos dois nós novos → `Avisar o app (erro)`.** Como
-   sempre: sem elas, falha deixa o vídeo preso em "renderizando" com o
-   crédito gasto.
-
-4. **Apague** `Buscar cena (Pixabay)`, `Escolher clipe` e `Achou clipe?`.
-   Ficaram sem uso.
+5. **Apague** `Buscar cena (Pixabay)`, `Escolher clipe` e `Achou clipe?`.
+   Ficaram sem uso. E o `pixabay_api_key` do `Config` — uma chave a
+   menos no export.
 
 ## A forma antiga continua aceita
 
