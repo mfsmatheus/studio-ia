@@ -338,6 +338,46 @@ const DICIONARIO: Record<string, string> = {
   producao: "industrial robot",
   industria: "industrial robot",
   solda: "welding",
+
+  /*
+   * Flexões que faltaram na primeira escrita e só apareceram simulando
+   * um roteiro novo: "resposta automática" não mapeava porque só havia
+   * "automatico". Sem stemmer, plural e feminino são linha a linha —
+   * barato, e cada um que falta é uma cena caindo no vocabulário sem
+   * precisar.
+   */
+  automatica: "automation",
+  automaticas: "automation",
+  automaticos: "automation",
+  graficos: "growth chart",
+  relatorios: "growth chart",
+  planilhas: "growth chart",
+  computadores: "laptop",
+  celulares: "smartphone",
+  aplicativos: "smartphone",
+  cartoes: "credit card",
+  bancos: "bank",
+  escritorios: "office",
+  entregas: "delivery",
+  obras: "construction site",
+  fabricas: "industrial robot",
+  investimentos: "financial chart",
+  orcamentos: "calculator",
+  calculos: "calculator",
+  socios: "handshake",
+  parceiros: "handshake",
+  parcerias: "handshake",
+  equipes: "business team",
+  times: "business team",
+  colaboradores: "business team",
+  consumidores: "customer",
+  ruas: "city street",
+  cidades: "city street",
+  carros: "mechanic",
+  oficinas: "mechanic",
+  fazendas: "farmer",
+  produtores: "farmer",
+  dado: "server room",
 };
 
 /** Minúscula e sem acento, para a chave do dicionário bater. */
