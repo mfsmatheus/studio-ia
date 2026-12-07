@@ -1,19 +1,24 @@
 import "server-only";
 
 import type { Cena } from "@/lib/motion/composicao";
+import {
+  conceitoDaFrase,
+  conceitosDo,
+  type VocabularioId,
+} from "@/lib/broll/vocabulario";
 
 /**
  * Busca de clipes no Pixabay, um por cena.
  *
- * Antes o b-roll inteiro era UM clipe com `-stream_loop -1`: vinte
- * segundos do mesmo vídeo dando a volta, zero cortes. Medido num reel de
- * 22s: o quadro não mudava nunca. Repetição de clipe curto é exatamente
- * o que o olho lê como "feito por máquina".
+ * O b-roll já foi UM clipe com `-stream_loop -1`: vinte segundos do mesmo
+ * vídeo dando a volta, zero cortes. Hoje cada cena do roteiro ganha o seu,
+ * e o divisor de cenas do motion (`cenasDasPalavras`) decide onde cortar,
+ * então o corte cai onde a frase respira.
  *
- * Agora cada cena do roteiro ganha o seu clipe, buscado pelas palavras
- * daquela cena. O mesmo divisor de cenas do motion (`cenasDasPalavras`)
- * decide onde o vídeo corta, então o corte cai onde a frase respira — e
- * não num múltiplo de N segundos.
+ * **O que se busca está em `vocabulario.ts`, e só de lá.** Este arquivo
+ * não deriva mais termo de frase nenhuma — essa tentativa foi medida e
+ * reprovada, e o porquê está documentado lá. Aqui ficou só o transporte:
+ * pedir ao acervo, escolher entre os primeiros, não repetir clipe.
  */
 
 const BUSCA_TEMPO_LIMITE_MS = 15_000;
@@ -60,37 +65,11 @@ export function marcadoComoDesfocado(tags: string): boolean {
   return MARCAS_DESFOCADAS.some((marca) => t.includes(marca));
 }
 
-/**
- * Palavras que não descrevem imagem nenhuma. Buscar "para" no Pixabay
- * devolve o acervo inteiro em ordem de popularidade, que é como o b-roll
- * acabava com a mesma paisagem genérica em roteiros completamente
- * diferentes.
- */
-const VAZIAS = new Set([
-  "para", "com", "dos", "das", "que", "uma", "pelo", "pela", "sobre",
-  "entre", "como", "mais", "seu", "sua", "nao", "não", "meu", "minha",
-  "todo", "toda", "nas", "nos", "num", "numa", "por", "sem", "ate",
-  "até", "aos", "esse", "essa", "este", "esta", "isso", "ser", "tem",
-  "foi", "são", "sao", "está", "esta", "estão", "mesmo", "quem", "onde",
-  "quando", "porque", "então", "entao", "você", "voce", "gente", "coisa",
-  "coisas", "agora", "ainda", "já", "ja", "the", "and", "are",
-
-  /*
-   * Abstrações que o tema quase sempre carrega e que não desenham nada:
-   * "A importância da IA nos negócios" virava a raiz "importância", e
-   * daí para baixo toda busca estava envenenada. São poucas e previsíveis
-   * porque é assim que se escreve título de vídeo.
-   */
-  "importância", "importancia", "benefícios", "beneficios", "vantagens",
-  "desvantagens", "diferença", "diferenca", "motivos", "razões", "razoes",
-  "dicas", "guia", "passos", "formas", "maneiras", "melhores", "principais",
-  "verdade", "segredo", "segredos", "erros", "jeito", "sobre",
-]);
-
 export type ClipeEscolhido = {
   url: string;
   /** Duração do CLIPE, não da cena. Serve para saber se precisa de loop. */
   duracao: number;
+  /** O conceito buscado. Útil para entender um render depois do fato. */
   termo: string;
   /** Guardados para o crédito ao autor, que o app ainda não exibe. */
   autor: string | null;
@@ -110,48 +89,12 @@ type Hit = {
 /*
  * O Pixabay pede que quem usa a API guarde a resposta por 24h em vez de
  * repetir a mesma busca. Um Map no processo não sobrevive a um deploy,
- * mas cobre o caso que importa: o mesmo termo aparecendo em várias cenas
- * do mesmo roteiro, ou dois usuários sobre o mesmo assunto na mesma
- * tarde. Não é cache de verdade — é o suficiente para não martelar.
+ * mas cobre o caso que importa, e agora cobre mais do que antes: com o
+ * vocabulário fechado, o mesmo conceito reaparece em várias cenas do
+ * mesmo roteiro de propósito.
  */
 const VALIDADE_CACHE_MS = 24 * 60 * 60 * 1000;
 const cache = new Map<string, { quando: number; hits: Hit[] }>();
-
-/**
- * As palavras da frase que talvez descrevam alguma coisa, da mais longa
- * para a mais curta.
- *
- * Comprimento é proxy ruim, e dá para provar: no roteiro de teste ele
- * escolheu "repetitiva deixando", "concorrente enquanto" e "escolhe
- * começa" — verbo e advérbio, que não têm imagem nenhuma. Quem conserta
- * isso não é esta função e sim o tema, que ancora toda busca (ver
- * `clipesDasCenas`): sozinho o comprimento continua errando, mas
- * errando para o vazio em vez de para um clipe aleatório.
- */
-export function candidatasDaFrase(texto: string): string[] {
-  const palavras = texto
-    .toLowerCase()
-    .split(/\s+/)
-    .map((p) => p.replace(/[^\p{L}\p{N}]+/gu, ""))
-    .filter((p) => p.length > 3 && !VAZIAS.has(p));
-
-  // Sem repetir: "contrato ... contrato" buscaria uma palavra só.
-  const unicas = [...new Set(palavras)];
-  unicas.sort((a, b) => b.length - a.length);
-  return unicas;
-}
-
-/**
- * O tema do vídeo reduzido a UMA palavra.
- *
- * Uma, e não duas, porque o Pixabay junta os termos: "negócios trabalho"
- * ele casa, "importância negócios trabalho" não casa com quase nada — e
- * aí toda cena cairia no poço e o vídeo voltaria a ser um clipe só com
- * passos extras. A raiz existe para ancorar, não para descrever.
- */
-export function raizDoTema(tema: string): string {
-  return candidatasDaFrase(tema)[0] ?? "";
-}
 
 async function buscar(chave: string, termo: string): Promise<Hit[]> {
   const guardado = cache.get(termo);
@@ -162,7 +105,7 @@ async function buscar(chave: string, termo: string): Promise<Hit[]> {
   const url =
     `https://pixabay.com/api/videos/?key=${encodeURIComponent(chave)}` +
     `&q=${encodeURIComponent(termo.slice(0, 100))}` +
-    `&lang=pt&video_type=film&safesearch=true&order=popular&per_page=50`;
+    `&lang=en&video_type=film&safesearch=true&order=popular&per_page=50`;
 
   const resposta = await fetch(url, { signal: AbortSignal.timeout(BUSCA_TEMPO_LIMITE_MS) });
 
@@ -195,38 +138,38 @@ function arquivoDo(hit: Hit): string | null {
 /**
  * Um clipe por cena, na ordem das cenas.
  *
- * **Toda busca é ancorada no tema do vídeo.** Isso é o conserto, e vale
- * explicar por quê. Buscando só a palavra da frase, o Pixabay com
- * `order=popular` NUNCA volta vazio: para "escolhe começa" ele devolve
- * 50 resultados confiantes, e o b-roll ganhava drone de estrada e vela
- * acesa num roteiro sobre automatizar empresa. Termo ruim não falhava —
- * acertava com convicção a coisa errada.
+ * Duas fontes de termo, nessa ordem, e nenhuma terceira:
  *
- * Com o tema junto, termo ruim passa a falhar de verdade: "negócios
- * escolhe" não casa com nada, a busca volta vazia e a cena cai no poço
- * do tema, que é relevante por construção. O tema transforma erro
- * silencioso em erro que se corrige sozinho.
+ * 1. **A frase tem um conceito.** "atendimento, proposta e cobrança" ->
+ *    `call center`. É o caso bom: a imagem fala do que a fala fala.
+ * 2. **A frase não tem.** "enquanto o concorrente responde em horas" não
+ *    descreve nada filmável, e agora ela admite isso em vez de buscar
+ *    "concorrente" e aceitar o que vier. A cena leva o próximo conceito
+ *    do vocabulário que a pessoa escolheu.
  *
- * `null` numa posição quer dizer "nada utilizável" — quem chama repete
- * o clipe anterior. Nunca devolve o mesmo clipe duas vezes: duas cenas
+ * O vocabulário dá a volta se acabar: a segunda passada devolve OUTRO
+ * clipe do mesmo conceito, porque `usados` já gastou o primeiro. Roteiro
+ * longo continua cortando.
+ *
+ * `null` numa posição quer dizer "nada utilizável" — quem chama repete o
+ * clipe anterior. Nunca devolve o mesmo clipe duas vezes: duas cenas
  * seguidas com a mesma imagem não leem como corte, leem como defeito.
  */
 export async function clipesDasCenas(
   chave: string,
   cenas: Cena[],
-  tema: string,
+  vocabulario: VocabularioId | null,
 ): Promise<(ClipeEscolhido | null)[]> {
-  const raiz = raizDoTema(tema);
+  const conceitos = conceitosDo(vocabulario);
   const usados = new Set<number>();
-  const escolhidos: (ClipeEscolhido | null)[] = [];
-
   /*
-   * O poço: uma busca só do tema, de onde sai o clipe de qualquer cena
-   * cuja busca própria não rendeu. Cada cena tira um clipe DIFERENTE
-   * dele, então o vídeo continua cortando mesmo quando nenhuma frase
-   * deu termo bom.
+   * Assunto já mostrado. `usados` garante clipe diferente, o que não é a
+   * mesma coisa: dois call centers diferentes ainda são duas cenas de
+   * call center. Enquanto houver conceito novo, usa o novo.
    */
-  const poco = raiz ? await buscar(chave, raiz) : [];
+  const assuntos = new Set<string>();
+  const escolhidos: (ClipeEscolhido | null)[] = [];
+  let proximo = 0;
 
   const montar = (hit: Hit, url: string, termo: string): ClipeEscolhido => {
     usados.add(hit.id);
@@ -240,10 +183,10 @@ export async function clipesDasCenas(
   };
 
   /*
-   * Desfocado não é descartado, é rebaixado: fica de reserva e só entra se
-   * nenhum nítido servir. Descartar de vez custaria o corte — a cena cairia
-   * no poço e repetiria imagem —, e clipe borrado ainda é melhor do que
-   * duas cenas seguidas com a mesma coisa.
+   * Desfocado não é descartado, é rebaixado: fica de reserva e só entra
+   * se nenhum nítido servir. Com a busca por conceito isso passou a ser
+   * raro — a reserva disparava porque sete cenas disputavam os mesmos
+   * oito candidatos do tema, e agora cada conceito traz os seus.
    */
   const pegar = (hits: Hit[], termo: string): ClipeEscolhido | null => {
     let reserva: { hit: Hit; url: string } | null = null;
@@ -265,21 +208,28 @@ export async function clipesDasCenas(
 
   for (const cena of cenas) {
     const texto = cena.palavras.map((p) => p.texto).join(" ");
-    let escolhido: ClipeEscolhido | null = null;
+    const daFrase = conceitoDaFrase(texto);
+
+    let escolhido = daFrase
+      ? pegar(await buscar(chave, daFrase), daFrase)
+      : null;
+    if (escolhido) assuntos.add(daFrase!);
 
     /*
-     * Até três candidatas por cena, da mais longa para a mais curta.
-     * A primeira costuma ser o verbo; a segunda ou a terceira é onde
-     * mora o substantivo ("tarefa" atrás de "repetitiva", "proposta"
-     * atrás de "automatizar").
+     * Duas voltas no vocabulário. A primeira pula assunto já mostrado; a
+     * segunda aceita repetir, porque aí o acervo já deu o que tinha e um
+     * segundo clipe do mesmo assunto ainda corta — herdar o anterior não.
      */
-    for (const palavra of candidatasDaFrase(texto).slice(0, 3)) {
-      const termo = raiz ? `${raiz} ${palavra}` : palavra;
-      escolhido = pegar(await buscar(chave, termo), termo);
-      if (escolhido) break;
+    for (let volta = 0; !escolhido && volta < conceitos.length * 2; volta++) {
+      const conceito = conceitos[proximo % conceitos.length];
+      proximo++;
+      if (volta < conceitos.length && assuntos.has(conceito)) continue;
+
+      escolhido = pegar(await buscar(chave, conceito), conceito);
+      if (escolhido) assuntos.add(conceito);
     }
 
-    escolhidos.push(escolhido ?? pegar(poco, raiz));
+    escolhidos.push(escolhido);
   }
 
   return escolhidos;

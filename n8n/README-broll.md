@@ -62,23 +62,22 @@ servidor` ainda tinha, então ele fica sem entrada nenhuma até a nº 2.
      video_id: $('Webhook Gerar Video').first().json.body.video_id,
      user_id: $('Webhook Gerar Video').first().json.body.user_id,
      audio_url: $('Preparar').first().json.audio_url,
-     tema: ($('Webhook Gerar Video').first().json.body.topic || $('Webhook Gerar Video').first().json.body.title || ''),
+     vocabulario: ($('Webhook Gerar Video').first().json.body.vocabulario || null),
      words: $json.words
    }) }}
    ```
 
-   `tema` vai CRU — o assunto que a pessoa digitou — e não o
-   `cena_busca`, que o `Preparar` já reduziu pela mesma regra de
-   comprimento que se provou ruim. Quem reduz agora é o app, que
-   descarta as abstrações de título ("importância", "benefícios") e fica
-   com uma palavra só.
+   `vocabulario` é o que a pessoa escolheu na criação ("Escritório e
+   equipe", "Loja e atendimento"...). É só repassar — o n8n não precisa
+   entender o valor, e se vier vazio o app cai no padrão sozinho.
 
-   O tema ancora TODA busca, e é esse o conserto. Sem ele, o Pixabay com
-   `order=popular` nunca volta vazio: para "escolhe começa" ele devolve
-   50 resultados confiantes, e o primeiro b-roll de verdade saiu com
-   drone de estrada e vela acesa num roteiro sobre automatizar empresa.
-   Com o tema junto, termo ruim falha de verdade e a cena cai no poço do
-   tema, que é relevante por construção.
+   **O `tema` saiu e não volta.** A ideia era ancorar a busca no assunto
+   do vídeo, e ela foi medida e reprovada: `negócios repetitiva` devolve
+   1.990 resultados contra 2.047 de `negócios` sozinho, ou seja, a
+   palavra da frase não contribui em nada e a cena acaba recebendo o
+   enésimo clipe mais popular do tema. Era essa a aleatoriedade que
+   aparecia na tela. Hoje quem decide o que buscar é o vocabulário, com
+   conceitos testados um por um no acervo.
 
 5. **Apague** `Buscar cena (Pixabay)`, `Escolher clipe` e `Achou clipe?`.
    Ficaram sem uso. E o `pixabay_api_key` do `Config` — uma chave a

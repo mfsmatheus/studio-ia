@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { clipesDasCenas, type ClipeEscolhido } from "@/lib/broll/pixabay";
+import { ehVocabulario, type VocabularioId } from "@/lib/broll/vocabulario";
 import { optionalEnv } from "@/lib/env";
 import type { Cena } from "@/lib/motion/composicao";
 import { cenasDasPalavras, palavrasDoAlinhamentoForcado } from "@/lib/motion/roteiro";
@@ -20,7 +21,7 @@ import { createAdminClient } from "@/lib/supabase/server";
  * graça — substitui o `fal-ai/ffmpeg-api/merge-audio-video`, que é pago.
  *
  * Header: x-webhook-secret (mesmo N8N_CALLBACK_SECRET dos outros callbacks)
- * Body:   { video_id, user_id, audio_url, words[], tema? }
+ * Body:   { video_id, user_id, audio_url, words[], vocabulario? }
  * Resposta: { video_url }
  *
  * `words[]` é o mesmo do /v1/forced-alignment que o ramo do motion já usa.
@@ -253,7 +254,14 @@ export async function POST(request: NextRequest) {
   const userId = typeof corpo.user_id === "string" ? corpo.user_id : null;
   const audioUrl = typeof corpo.audio_url === "string" ? corpo.audio_url : null;
   const clipUrl = typeof corpo.clip_url === "string" ? corpo.clip_url : null;
-  const tema = typeof corpo.tema === "string" ? corpo.tema.trim() : "";
+  /*
+   * O vocabulário visual que a pessoa escolheu na criação. Ausente — n8n
+   * antigo, ou vídeo criado antes da pergunta existir — cai no padrão,
+   * que é escritório. Nunca derruba o render por causa disto.
+   */
+  const vocabulario: VocabularioId | null = ehVocabulario(corpo.vocabulario)
+    ? corpo.vocabulario
+    : null;
   const palavrasCruas = lerPalavras(corpo.words);
 
   if (!videoId || !userId || !audioUrl) {
@@ -318,7 +326,7 @@ export async function POST(request: NextRequest) {
         ];
       }
 
-      const escolhidos = await clipesDasCenas(chavePixabay, cenas, tema);
+      const escolhidos = await clipesDasCenas(chavePixabay, cenas, vocabulario);
 
       /*
        * Cena sem clipe próprio herda o da anterior — e, se a primeira é

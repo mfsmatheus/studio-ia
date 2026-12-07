@@ -90,6 +90,19 @@ export function usaAnimacao(id: VideoType): boolean {
   return id === "motion" || id === "palco";
 }
 
+/**
+ * Os formatos que BUSCAM imagem num acervo — hoje só o b-roll, e são os
+ * únicos que perguntam o vocabulário visual.
+ *
+ * Existe pelo mesmo motivo de `usaAnimacao`: a pergunta aparece na tela
+ * e viaja no payload, e os dois lados precisam concordar sobre quem a
+ * responde. Quando essa regra for um `=== "broll"` solto em dois
+ * arquivos, o próximo formato nasce com o mesmo bug do palco.
+ */
+export function usaAcervo(id: VideoType): boolean {
+  return id === "broll";
+}
+
 /** "3 vídeos" / "1 vídeo" — plural que não vira "disponívelis". */
 export function quantosVideos(creditos: number, custo: number): string {
   const quantos = Math.floor(creditos / custo);

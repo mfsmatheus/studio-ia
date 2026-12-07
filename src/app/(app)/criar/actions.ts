@@ -3,7 +3,11 @@
 import { revalidatePath } from "next/cache";
 
 import { optionalEnv, siteUrl } from "@/lib/env";
-import { FORMATOS_DISPONIVEIS, usaAnimacao } from "@/lib/formatos";
+import {
+  VOCABULARIO_PADRAO,
+  type VocabularioId,
+} from "@/lib/broll/vocabulario";
+import { FORMATOS_DISPONIVEIS, usaAcervo, usaAnimacao } from "@/lib/formatos";
 import { SCRIPT_MAX_LENGTH } from "@/lib/scripts";
 import { createClient } from "@/lib/supabase/server";
 import type { VideoType } from "@/lib/database.types";
@@ -22,6 +26,7 @@ type Input = {
   /** Só a animação usa; os outros formatos ignoram. */
   look?: LookId | null;
   cenario?: CenarioId | null;
+  vocabulario?: VocabularioId | null;
 };
 
 /** Mensagens das exceptions levantadas pela RPC create_video_job. */
@@ -127,6 +132,15 @@ export async function generateVideoAction(input: Input): Promise<GenerateResult>
         video_type: videoType,
         title,
         category: input.structureLabel ?? null,
+        /*
+         * Só viaja para quem busca no acervo, e nunca vai nulo: sem ele
+         * a rota de merge cairia no padrão de qualquer jeito, e é melhor
+         * o payload dizer o que foi escolhido do que deixar o default
+         * escondido em dois lugares.
+         */
+        vocabulario: usaAcervo(videoType)
+          ? (input.vocabulario ?? VOCABULARIO_PADRAO)
+          : null,
         topic: topic || null,
         script,
         voice_id: profile.voice_id,

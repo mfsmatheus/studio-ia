@@ -29,7 +29,12 @@ import {
   type ScriptStructureId,
 } from "@/lib/scripts";
 import type { VideoType } from "@/lib/database.types";
-import { FORMATOS_DISPONIVEIS, custoDe, usaAnimacao } from "@/lib/formatos";
+import { FORMATOS_DISPONIVEIS, custoDe, usaAcervo, usaAnimacao } from "@/lib/formatos";
+import {
+  VOCABULARIOS,
+  VOCABULARIO_PADRAO,
+  type VocabularioId,
+} from "@/lib/broll/vocabulario";
 import { CENARIOS, CENARIO_PADRAO, type CenarioId } from "@/lib/motion/cenarios";
 import { LOOKS, LOOK_PADRAO, type LookId } from "@/lib/motion/looks";
 import { generateVideoAction } from "./actions";
@@ -80,6 +85,8 @@ export function CriarForm({
   const [script, setScript] = useState("");
   const [lookId, setLookId] = useState<LookId>(LOOK_PADRAO);
   const [cenarioId, setCenarioId] = useState<CenarioId>(CENARIO_PADRAO);
+  const [vocabularioId, setVocabularioId] =
+    useState<VocabularioId>(VOCABULARIO_PADRAO);
   const [error, setError] = useState<string | null>(null);
 
   const custo = custoDe(videoType) ?? 1;
@@ -114,6 +121,7 @@ export function CriarForm({
         structureLabel,
         look: lookId,
         cenario: cenarioId,
+        vocabulario: vocabularioId,
       });
 
       if (!result.ok) {
@@ -269,6 +277,46 @@ export function CriarForm({
             </div>
             <p className="mt-2 text-xs leading-relaxed text-muted">
               {CENARIOS.find((cenario) => cenario.id === cenarioId)?.hint}
+            </p>
+          </div>
+        )}
+
+        {/*
+          O b-roll não pinta nada, mas escolhe o que filmar — e essa
+          escolha era a parte aleatória do formato. Quando a frase não
+          nomeia nada filmável, e metade não nomeia, a cena precisa de um
+          assunto vindo de algum lugar. Antes vinha do que estivesse
+          popular no acervo. Agora vem daqui.
+
+          Lista fechada, igual aos looks, e pelo mesmo motivo: campo
+          livre aceitaria "consultoria tributária", que o acervo não
+          indexa, e o vídeo voltaria a sortear. Cada opção carrega seis
+          conceitos já testados no acervo (ver vocabulario.ts).
+        */}
+        {usaAcervo(videoType) && (
+          <div className="border-t border-line pt-4">
+            <p className="label mb-2">O que deve aparecer nas imagens</p>
+            <div className="flex flex-wrap gap-2">
+              {VOCABULARIOS.map((vocabulario) => (
+                <button
+                  key={vocabulario.id}
+                  type="button"
+                  title={vocabulario.exemplo}
+                  onClick={() => setVocabularioId(vocabulario.id)}
+                  aria-pressed={vocabularioId === vocabulario.id}
+                  className={cn(
+                    "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                    vocabularioId === vocabulario.id
+                      ? "border-brand bg-brand text-white"
+                      : "border-line bg-surface text-ink-soft hover:border-brand hover:text-brand",
+                  )}
+                >
+                  {vocabulario.nome}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              {VOCABULARIOS.find((v) => v.id === vocabularioId)?.exemplo}
             </p>
           </div>
         )}
