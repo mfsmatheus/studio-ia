@@ -38,6 +38,11 @@ services:
       N8N_WEBHOOK_GENERATE_VIDEO: ${N8N_WEBHOOK_GENERATE_VIDEO}
       N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET}
 
+      # Pixabay — o b-roll busca um clipe por cena direto daqui.
+      # Sem ela a rota /api/render/merge devolve 503 quando o n8n manda
+      # `words`; o caminho antigo (clip_url) segue funcionando sem.
+      PIXABAY_API_KEY: ${PIXABAY_API_KEY}
+
       # Asaas
       ASAAS_API_KEY: ${ASAAS_API_KEY}
       ASAAS_ENVIRONMENT: ${ASAAS_ENVIRONMENT:-production}
