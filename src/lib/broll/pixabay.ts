@@ -28,6 +28,39 @@ const BUSCA_TEMPO_LIMITE_MS = 15_000;
 const CANDIDATOS = 8;
 
 /**
+ * Marcas de clipe filmado fora de foco de propósito.
+ *
+ * O acervo vende "placa de fundo": material desfocado para ficar ATRÁS de
+ * texto, nunca para ser olhado. Como b-roll de tela cheia vira borrão. No
+ * primeiro reel com a busca ancorada, dois dos sete clipes eram isso —
+ * 6,9s dos 23,3s, quase um terço do vídeo. Medido pelo detalhe fino como
+ * percentual do contraste da cena: a mediana dos clipes nítidos deu 2,2 e
+ * o pior desses deu 0,67.
+ *
+ * Não é preciso baixar para descobrir: o Pixabay devolve as tags junto com
+ * cada resultado, e esse material se declara. O clipe que estragou aquele
+ * reel está no acervo como "meeting, conference, talk, blur, bokeh".
+ *
+ * Comparação por trecho, então "blur" pega blurred e blurry, "desfoc" pega
+ * desfocado e desfocada. As tags costumam vir em inglês mesmo com lang=pt,
+ * mas as duas línguas estão aqui porque isso não é contrato de API.
+ */
+const MARCAS_DESFOCADAS = [
+  "blur", "bokeh", "defocus", "out of focus",
+  "desfoc", "fora de foco", "borrad", "borrao", "borrão",
+];
+
+/**
+ * Descartar é barato: dos 30 primeiros resultados de "negócios", UM só
+ * trazia essas marcas. O filtro custa quase nenhum candidato e tira
+ * justamente o que não dá para olhar.
+ */
+export function marcadoComoDesfocado(tags: string): boolean {
+  const t = tags.toLowerCase();
+  return MARCAS_DESFOCADAS.some((marca) => t.includes(marca));
+}
+
+/**
  * Palavras que não descrevem imagem nenhuma. Buscar "para" no Pixabay
  * devolve o acervo inteiro em ordem de popularidade, que é como o b-roll
  * acabava com a mesma paisagem genérica em roteiros completamente
@@ -67,6 +100,8 @@ export type ClipeEscolhido = {
 type Hit = {
   id: number;
   duration: number;
+  /** Lista separada por vírgula. É por aqui que se reconhece a placa de fundo. */
+  tags?: string;
   user?: string;
   pageURL?: string;
   videos?: Record<string, { url?: string; width?: number; height?: number }>;
@@ -193,22 +228,39 @@ export async function clipesDasCenas(
    */
   const poco = raiz ? await buscar(chave, raiz) : [];
 
+  const montar = (hit: Hit, url: string, termo: string): ClipeEscolhido => {
+    usados.add(hit.id);
+    return {
+      url,
+      duracao: Number(hit.duration) || 0,
+      termo,
+      autor: hit.user ?? null,
+      pagina: hit.pageURL ?? null,
+    };
+  };
+
+  /*
+   * Desfocado não é descartado, é rebaixado: fica de reserva e só entra se
+   * nenhum nítido servir. Descartar de vez custaria o corte — a cena cairia
+   * no poço e repetiria imagem —, e clipe borrado ainda é melhor do que
+   * duas cenas seguidas com a mesma coisa.
+   */
   const pegar = (hits: Hit[], termo: string): ClipeEscolhido | null => {
+    let reserva: { hit: Hit; url: string } | null = null;
+
     for (const hit of hits.slice(0, CANDIDATOS)) {
       if (usados.has(hit.id)) continue;
       const url = arquivoDo(hit);
       if (!url) continue;
 
-      usados.add(hit.id);
-      return {
-        url,
-        duracao: Number(hit.duration) || 0,
-        termo,
-        autor: hit.user ?? null,
-        pagina: hit.pageURL ?? null,
-      };
+      if (marcadoComoDesfocado(hit.tags ?? "")) {
+        reserva ??= { hit, url };
+        continue;
+      }
+      return montar(hit, url, termo);
     }
-    return null;
+
+    return reserva ? montar(reserva.hit, reserva.url, termo) : null;
   };
 
   for (const cena of cenas) {
