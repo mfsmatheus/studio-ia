@@ -41,6 +41,17 @@ const VAZIAS = new Set([
   "foi", "são", "sao", "está", "esta", "estão", "mesmo", "quem", "onde",
   "quando", "porque", "então", "entao", "você", "voce", "gente", "coisa",
   "coisas", "agora", "ainda", "já", "ja", "the", "and", "are",
+
+  /*
+   * Abstrações que o tema quase sempre carrega e que não desenham nada:
+   * "A importância da IA nos negócios" virava a raiz "importância", e
+   * daí para baixo toda busca estava envenenada. São poucas e previsíveis
+   * porque é assim que se escreve título de vídeo.
+   */
+  "importância", "importancia", "benefícios", "beneficios", "vantagens",
+  "desvantagens", "diferença", "diferenca", "motivos", "razões", "razoes",
+  "dicas", "guia", "passos", "formas", "maneiras", "melhores", "principais",
+  "verdade", "segredo", "segredos", "erros", "jeito", "sobre",
 ]);
 
 export type ClipeEscolhido = {
@@ -72,23 +83,39 @@ const VALIDADE_CACHE_MS = 24 * 60 * 60 * 1000;
 const cache = new Map<string, { quando: number; hits: Hit[] }>();
 
 /**
- * As duas palavras mais longas da cena que descrevem alguma coisa.
+ * As palavras da frase que talvez descrevam alguma coisa, da mais longa
+ * para a mais curta.
  *
- * Comprimento como proxy de relevância é grosseiro, mas é o que dá para
- * fazer sem classificar morfologia: em português a palavra longa de uma
- * frase quase sempre é o substantivo que ela é sobre ("matrícula",
- * "inventário", "automatizar"), e as curtas são a cola.
+ * Comprimento é proxy ruim, e dá para provar: no roteiro de teste ele
+ * escolheu "repetitiva deixando", "concorrente enquanto" e "escolhe
+ * começa" — verbo e advérbio, que não têm imagem nenhuma. Quem conserta
+ * isso não é esta função e sim o tema, que ancora toda busca (ver
+ * `clipesDasCenas`): sozinho o comprimento continua errando, mas
+ * errando para o vazio em vez de para um clipe aleatório.
  */
-export function termoDaCena(cena: Cena): string {
-  const palavras = cena.palavras
-    .map((p) => p.texto.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""))
+export function candidatasDaFrase(texto: string): string[] {
+  const palavras = texto
+    .toLowerCase()
+    .split(/\s+/)
+    .map((p) => p.replace(/[^\p{L}\p{N}]+/gu, ""))
     .filter((p) => p.length > 3 && !VAZIAS.has(p));
 
   // Sem repetir: "contrato ... contrato" buscaria uma palavra só.
   const unicas = [...new Set(palavras)];
   unicas.sort((a, b) => b.length - a.length);
+  return unicas;
+}
 
-  return unicas.slice(0, 2).join(" ");
+/**
+ * O tema do vídeo reduzido a UMA palavra.
+ *
+ * Uma, e não duas, porque o Pixabay junta os termos: "negócios trabalho"
+ * ele casa, "importância negócios trabalho" não casa com quase nada — e
+ * aí toda cena cairia no poço e o vídeo voltaria a ser um clipe só com
+ * passos extras. A raiz existe para ancorar, não para descrever.
+ */
+export function raizDoTema(tema: string): string {
+  return candidatasDaFrase(tema)[0] ?? "";
 }
 
 async function buscar(chave: string, termo: string): Promise<Hit[]> {
@@ -133,47 +160,74 @@ function arquivoDo(hit: Hit): string | null {
 /**
  * Um clipe por cena, na ordem das cenas.
  *
- * `null` numa posição quer dizer "nada utilizável para esta cena" — quem
- * chama repete o clipe anterior. Nunca devolve o mesmo clipe duas vezes:
- * duas cenas seguidas com a mesma imagem não leem como corte, leem como
- * defeito, e o corte era o ponto da mudança toda.
+ * **Toda busca é ancorada no tema do vídeo.** Isso é o conserto, e vale
+ * explicar por quê. Buscando só a palavra da frase, o Pixabay com
+ * `order=popular` NUNCA volta vazio: para "escolhe começa" ele devolve
+ * 50 resultados confiantes, e o b-roll ganhava drone de estrada e vela
+ * acesa num roteiro sobre automatizar empresa. Termo ruim não falhava —
+ * acertava com convicção a coisa errada.
+ *
+ * Com o tema junto, termo ruim passa a falhar de verdade: "negócios
+ * escolhe" não casa com nada, a busca volta vazia e a cena cai no poço
+ * do tema, que é relevante por construção. O tema transforma erro
+ * silencioso em erro que se corrige sozinho.
+ *
+ * `null` numa posição quer dizer "nada utilizável" — quem chama repete
+ * o clipe anterior. Nunca devolve o mesmo clipe duas vezes: duas cenas
+ * seguidas com a mesma imagem não leem como corte, leem como defeito.
  */
 export async function clipesDasCenas(
   chave: string,
   cenas: Cena[],
   tema: string,
 ): Promise<(ClipeEscolhido | null)[]> {
+  const raiz = raizDoTema(tema);
   const usados = new Set<number>();
   const escolhidos: (ClipeEscolhido | null)[] = [];
 
-  for (const cena of cenas) {
-    /*
-     * O tema do vídeo é a rede de segurança: cena feita só de cola ("E
-     * não é robô substituindo gente") não devolve termo nenhum, e sem
-     * isto a busca iria vazia.
-     */
-    const termo = termoDaCena(cena) || tema;
-    const hits = termo ? await buscar(chave, termo) : [];
+  /*
+   * O poço: uma busca só do tema, de onde sai o clipe de qualquer cena
+   * cuja busca própria não rendeu. Cada cena tira um clipe DIFERENTE
+   * dele, então o vídeo continua cortando mesmo quando nenhuma frase
+   * deu termo bom.
+   */
+  const poco = raiz ? await buscar(chave, raiz) : [];
 
-    let escolhido: ClipeEscolhido | null = null;
-
+  const pegar = (hits: Hit[], termo: string): ClipeEscolhido | null => {
     for (const hit of hits.slice(0, CANDIDATOS)) {
       if (usados.has(hit.id)) continue;
       const url = arquivoDo(hit);
       if (!url) continue;
 
       usados.add(hit.id);
-      escolhido = {
+      return {
         url,
         duracao: Number(hit.duration) || 0,
         termo,
         autor: hit.user ?? null,
         pagina: hit.pageURL ?? null,
       };
-      break;
+    }
+    return null;
+  };
+
+  for (const cena of cenas) {
+    const texto = cena.palavras.map((p) => p.texto).join(" ");
+    let escolhido: ClipeEscolhido | null = null;
+
+    /*
+     * Até três candidatas por cena, da mais longa para a mais curta.
+     * A primeira costuma ser o verbo; a segunda ou a terceira é onde
+     * mora o substantivo ("tarefa" atrás de "repetitiva", "proposta"
+     * atrás de "automatizar").
+     */
+    for (const palavra of candidatasDaFrase(texto).slice(0, 3)) {
+      const termo = raiz ? `${raiz} ${palavra}` : palavra;
+      escolhido = pegar(await buscar(chave, termo), termo);
+      if (escolhido) break;
     }
 
-    escolhidos.push(escolhido);
+    escolhidos.push(escolhido ?? pegar(poco, raiz));
   }
 
   return escolhidos;

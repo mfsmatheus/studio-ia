@@ -62,14 +62,23 @@ servidor` ainda tinha, então ele fica sem entrada nenhuma até a nº 2.
      video_id: $('Webhook Gerar Video').first().json.body.video_id,
      user_id: $('Webhook Gerar Video').first().json.body.user_id,
      audio_url: $('Preparar').first().json.audio_url,
-     tema: $('Preparar').first().json.cena_busca,
+     tema: ($('Webhook Gerar Video').first().json.body.topic || $('Webhook Gerar Video').first().json.body.title || ''),
      words: $json.words
    }) }}
    ```
 
-   `tema` é a rede de segurança: cena feita só de cola ("E não é robô
-   substituindo gente") não rende termo de busca nenhum, e aí vale o
-   assunto do vídeo. É o `cena_busca` que o `Preparar` já calcula.
+   `tema` vai CRU — o assunto que a pessoa digitou — e não o
+   `cena_busca`, que o `Preparar` já reduziu pela mesma regra de
+   comprimento que se provou ruim. Quem reduz agora é o app, que
+   descarta as abstrações de título ("importância", "benefícios") e fica
+   com uma palavra só.
+
+   O tema ancora TODA busca, e é esse o conserto. Sem ele, o Pixabay com
+   `order=popular` nunca volta vazio: para "escolhe começa" ele devolve
+   50 resultados confiantes, e o primeiro b-roll de verdade saiu com
+   drone de estrada e vela acesa num roteiro sobre automatizar empresa.
+   Com o tema junto, termo ruim falha de verdade e a cena cai no poço do
+   tema, que é relevante por construção.
 
 5. **Apague** `Buscar cena (Pixabay)`, `Escolher clipe` e `Achou clipe?`.
    Ficaram sem uso. E o `pixabay_api_key` do `Config` — uma chave a
