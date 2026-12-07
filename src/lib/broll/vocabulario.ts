@@ -54,6 +54,23 @@
  * São palavras que qualquer um escreveria numa lista de "conceitos de
  * negócio" sem desconfiar. Por isso a lista é fechada e testada, e não
  * gerada na hora: conceito não verificado é a aleatoriedade voltando.
+ *
+ * ## Sinônimo dentro da mesma lista é desperdício
+ *
+ * A primeira versão de "Loja" tinha `call center`, `customer service` e
+ * `customer`: três maneiras de dizer a mesma coisa, num acervo com 248
+ * clipes para o assunto. As buscas devolvem em boa parte os MESMOS
+ * clipes, e como nenhum se repete no vídeo, o segundo conceito é
+ * empurrado para o fundo da própria lista — onde mora o que não presta.
+ * Foi assim que saiu uma moça jogando no celular numa cena sobre
+ * ninguém responder o cliente.
+ *
+ * Tentei escolher os conceitos medindo quantos clipes duas buscas têm em
+ * comum, e **não deu**: a mesma medição repetida devolveu números
+ * diferentes, porque a ordem do site não é estável e nem é a ordem que a
+ * API usa. O que ficou foi o critério simples — dois conceitos da mesma
+ * lista têm que ser coisas diferentes de olhar, não sinônimos. `shop` e
+ * `supermarket` já é o limite.
  */
 
 /** Chave que viaja do formulário até a busca. */
@@ -111,11 +128,11 @@ export const VOCABULARIOS: Vocabulario[] = [
     exemplo: "balcão, call center, cliente",
     conceitos: [
       "call center",
-      "customer service",
-      "shop",
-      "customer",
+      "retail store",
       "supermarket",
       "barista",
+      "delivery",
+      "shop",
     ],
   },
   {
@@ -125,10 +142,10 @@ export const VOCABULARIOS: Vocabulario[] = [
     conceitos: [
       "money",
       "growth chart",
-      "financial chart",
       "coins",
       "credit card",
       "calculator",
+      "bank",
     ],
   },
   {
@@ -138,10 +155,10 @@ export const VOCABULARIOS: Vocabulario[] = [
     conceitos: [
       "city street",
       "people walking",
-      "traffic",
-      "commute",
       "delivery",
-      "skyline",
+      "truck",
+      "commute",
+      "traffic",
     ],
   },
   {

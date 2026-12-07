@@ -38,17 +38,11 @@ const CANDIDATOS = 8;
  * O acervo vende "placa de fundo": material desfocado para ficar ATRÁS de
  * texto, nunca para ser olhado. Como b-roll de tela cheia vira borrão. No
  * primeiro reel com a busca ancorada, dois dos sete clipes eram isso —
- * 6,9s dos 23,3s, quase um terço do vídeo. Medido pelo detalhe fino como
- * percentual do contraste da cena: a mediana dos clipes nítidos deu 2,2 e
- * o pior desses deu 0,67.
+ * 6,9s dos 23,3s, quase um terço do vídeo.
  *
  * Não é preciso baixar para descobrir: o Pixabay devolve as tags junto com
  * cada resultado, e esse material se declara. O clipe que estragou aquele
  * reel está no acervo como "meeting, conference, talk, blur, bokeh".
- *
- * Comparação por trecho, então "blur" pega blurred e blurry, "desfoc" pega
- * desfocado e desfocada. As tags costumam vir em inglês mesmo com lang=pt,
- * mas as duas línguas estão aqui porque isso não é contrato de API.
  */
 const MARCAS_DESFOCADAS = [
   "blur", "bokeh", "defocus", "out of focus",
@@ -56,13 +50,53 @@ const MARCAS_DESFOCADAS = [
 ];
 
 /**
- * Descartar é barato: dos 30 primeiros resultados de "negócios", UM só
- * trazia essas marcas. O filtro custa quase nenhum candidato e tira
- * justamente o que não dá para olhar.
+ * Marcas de material que não é filmagem de coisa nenhuma.
+ *
+ * Diferente do desfoque, que é um clipe certo mal filmado: isto é clipe
+ * que não serve de b-roll em nenhuma hipótese. Todos os exemplos abaixo
+ * saíram de buscas de verdade das listas de `vocabulario.ts`:
+ *
+ *     customer service -> woman-phone-games-business-casual
+ *     supermarket      -> cartoon-3d-shop-shopping-commerce
+ *     call center      -> youtube-subscribe-like-share
+ *     call center      -> phone-call-horror-london-rain
+ *     shop             -> ai-generated-pet-shop-aquarium-fish
+ *
+ * O primeiro foi o que ele reclamou: uma moça sorrindo com o celular
+ * contra fundo amarelo de estúdio, numa cena sobre ninguém responder o
+ * cliente. Ele casa com "customer service" por tag — o clipe traz
+ * `customer`, `service`, `retail`, `shop` —, mas também traz `games`,
+ * `cheerful` e `casual`, e é isso que está filmado.
+ *
+ * O botão de inscrever-se do YouTube e o desenho 3D são piores ainda: não
+ * é registro errado, é não ser footage.
  */
+const MARCAS_FORA_DE_REGISTRO = [
+  "games", "gaming", "cartoon", "anime", "manga",
+  "3d", "animation", "animated",
+  "ai generated", "ai-generated", "generative",
+  "greenscreen", "green screen", "chroma",
+  "youtube", "subscribe",
+  "horror", "zombie",
+];
+
+/*
+ * Ficaram de fora três marcas que eu tinha escrito e que são armadilha
+ * de comparação por trecho: "render" casa com VENDER, "logo" com
+ * CATÁLOGO, "intro" com INTRODUÇÃO. As tags deveriam vir em inglês
+ * (lang=en), mas "deveriam" não é garantia de API, e desenho 3D já é
+ * pego por "3d", "animation" e "cartoon". Marca que derruba clipe bom
+ * custa mais do que a que deixa passar um ruim.
+ */
+
 export function marcadoComoDesfocado(tags: string): boolean {
   const t = tags.toLowerCase();
   return MARCAS_DESFOCADAS.some((marca) => t.includes(marca));
+}
+
+export function foraDeRegistro(tags: string): boolean {
+  const t = tags.toLowerCase();
+  return MARCAS_FORA_DE_REGISTRO.some((marca) => t.includes(marca));
 }
 
 export type ClipeEscolhido = {
@@ -183,20 +217,29 @@ export async function clipesDasCenas(
   };
 
   /*
-   * Desfocado não é descartado, é rebaixado: fica de reserva e só entra
-   * se nenhum nítido servir. Com a busca por conceito isso passou a ser
-   * raro — a reserva disparava porque sete cenas disputavam os mesmos
-   * oito candidatos do tema, e agora cada conceito traz os seus.
+   * Dois pesos, de propósito.
+   *
+   * **Fora de registro é descarte.** Desenho 3D, botão do YouTube, moça
+   * jogando no celular contra fundo de estúdio: não é b-roll ruim, é não
+   * ser footage. Nunca entra, nem como última opção — e devolver `null`
+   * aqui não custa a cena, porque quem chama simplesmente pede o próximo
+   * conceito do vocabulário.
+   *
+   * **Desfocado é rebaixado.** Clipe certo mal filmado ainda é do
+   * assunto certo, então fica de reserva e entra se nenhum nítido servir.
    */
   const pegar = (hits: Hit[], termo: string): ClipeEscolhido | null => {
     let reserva: { hit: Hit; url: string } | null = null;
 
     for (const hit of hits.slice(0, CANDIDATOS)) {
       if (usados.has(hit.id)) continue;
+      const tags = hit.tags ?? "";
+      if (foraDeRegistro(tags)) continue;
+
       const url = arquivoDo(hit);
       if (!url) continue;
 
-      if (marcadoComoDesfocado(hit.tags ?? "")) {
+      if (marcadoComoDesfocado(tags)) {
         reserva ??= { hit, url };
         continue;
       }
