@@ -155,64 +155,143 @@ function n(valor: number): string {
  * A grade das bolinhas. Vive fora do `marcacao` porque os tweens também
  * precisam do raio: eles animam o atributo `r`, não a escala.
  */
-function gradeDaProporcao(todo: number) {
+/**
+ * Um boneco de pau, de pe no chao.
+ *
+ * Isto existe desde 22/12, e substituiu as bolinhas da proporcao. O
+ * pedido foi direto: "eu quero que traga imagem do cliente, em vez de
+ * bolinhas". A referencia que ele mandou junto e um reel inteiro feito
+ * de bonecos de pau acesos sobre um chao com reflexo — e a diferenca
+ * entre aquilo e o nosso nao era tecnica, era de vocabulario: circulo
+ * nao e gente, e "7 em cada 10 CLIENTES" desenhado com circulo nao diz
+ * que sao pessoas indo embora.
+ *
+ * As proporcoes saem todas de `altura`, para o boneco escalar inteiro
+ * sem precisar de transform:
+ *
+ *   cabeca   raio 0,13 — centro em chao - 0,87
+ *   tronco   de 0,74 a 0,40 acima do chao
+ *   pernas   do fim do tronco ate o chao, abertas 0,16 para cada lado
+ *   bracos   de 0,68 ate 0,46, abertos 0,17
+ *
+ * `aceso` e o que separa quem conta de quem e cenario. Aceso vai na cor
+ * de destaque com brilho; apagado fica no traco claro a 26%. E assim
+ * que a referencia dirige o olho: ela nao troca o desenho, ela acende
+ * um dos bonecos que ja estavam la.
+ */
+function boneco(id: string, cx: number, chao: number, altura: number, aceso: boolean): string {
+  const r = altura * 0.13;
+  const cabeca = chao - altura + r;
+  const ombro = chao - altura * 0.74;
+  const quadril = chao - altura * 0.4;
+  const braco = altura * 0.17;
+  const perna = altura * 0.16;
+  const traco = Math.max(3, altura * 0.075);
+  const cor = aceso ? DESTAQUE : CLARO;
+
+  /*
+   * O brilho e metade do motivo de a referencia parecer produzida e o
+   * nosso parecer clipart: la o boneco aceso tem halo e o apagado nao.
+   * `drop-shadow` segue o traco (ao contrario de `box-shadow`, que
+   * seguiria a caixa) e nao anima, entao o render e deterministico.
+   */
+  const brilho = aceso ? `;filter:drop-shadow(0 0 ${n(altura * 0.06)}px ${DESTAQUE})` : "";
+
+  return `<g id="${id}" opacity="${aceso ? 1 : 0.26}" style="stroke:${cor};fill:none${brilho}" stroke-width="${n(
+    traco,
+  )}" stroke-linecap="round">
+            <circle cx="${n(cx)}" cy="${n(cabeca)}" r="${n(r)}" />
+            <path d="M${n(cx)} ${n(ombro)} V${n(quadril)}" />
+            <path d="M${n(cx - braco)} ${n(chao - altura * 0.46)} L${n(cx)} ${n(
+    chao - altura * 0.68,
+  )} L${n(cx + braco)} ${n(chao - altura * 0.46)}" />
+            <path d="M${n(cx - perna)} ${n(chao)} L${n(cx)} ${n(quadril)} L${n(
+    cx + perna,
+  )} ${n(chao)}" />
+          </g>`;
+}
+
+/**
+ * A fileira de gente da proporcao.
+ *
+ * Dez bonecos nao cabem numa linha so em 660 de viewBox — cinco por
+ * linha, duas linhas, como as bolinhas ja faziam. A altura sai do menor
+ * entre o passo horizontal e a linha, para o boneco nunca encostar no
+ * vizinho nem estourar a faixa.
+ */
+function fileiraDeGente(todo: number) {
   const porLinha = todo > 6 ? Math.ceil(todo / 2) : todo;
   const linhas = Math.ceil(todo / porLinha);
   const passo = MOTIVO_LARGURA / porLinha;
-  /*
-   * 0,40 e teto de 56 desde a reforma de 21/12. A bolinha e limitada pela
-   * LARGURA — cinco por linha em 660 —, entao a caixa mais alta nao a faz
-   * crescer sozinha; o que da para fazer e apertar menos o vao entre
-   * elas. Em 0,34 as duas fileiras ocupavam metade do que podiam.
-   */
-  const raio = Math.min(passo * 0.4, 56);
-  const alturaLinha = raio * 3;
-  const topo = (MOTIVO_ALTURA - alturaLinha * linhas) / 2 + raio;
+  const alturaLinha = MOTIVO_ALTURA / linhas;
+  const altura = Math.min(passo * 1.55, alturaLinha * 0.76);
+  /* O chao de cada linha: o boneco fica de pe EM cima dele. */
+  const chao = (i: number) =>
+    (MOTIVO_ALTURA - alturaLinha * linhas) / 2 + alturaLinha * (i + 1) - alturaLinha * 0.12;
 
-  return { porLinha, passo, raio, alturaLinha, topo };
+  return { porLinha, linhas, passo, altura, chao };
 }
 
 const proporcao: Motivo = {
   id: "proporcao",
 
   marcacao: (p, { parte = 7, todo = 10 }) => {
-    const { porLinha, passo, raio, alturaLinha, topo } = gradeDaProporcao(todo);
+    const { porLinha, linhas, passo, altura, chao } = fileiraDeGente(todo);
 
-    const bolas = Array.from({ length: todo }, (_, i) => {
-      const cx = (i % porLinha) * passo + passo / 2;
-      const cy = Math.floor(i / porLinha) * alturaLinha + topo;
-      const cheia = i < parte;
-      return `<circle id="${p}b${i}" cx="${n(cx)}" cy="${n(cy)}" r="${n(raio)}" style="${
-        cheia ? `fill:${DESTAQUE};stroke:none` : `fill:none;stroke:${CLARO}`
-      }" stroke-width="3" opacity="${cheia ? 1 : 0.28}" />`;
+    /*
+     * O chao vem antes da gente no documento, para a gente ficar por
+     * cima dele. Ele e o que faz a fileira ler como lugar em vez de
+     * lista: na referencia e uma linha fina com reflexo, e o reflexo e
+     * so a mesma linha mais apagada logo abaixo.
+     */
+    const chaos = Array.from({ length: linhas }, (_, l) => {
+      const y = chao(l);
+      return `<path d="M0 ${n(y)} H${n(MOTIVO_LARGURA)}" style="stroke:${CLARO};fill:none" stroke-width="2" opacity="0.2" />`;
     }).join("\n          ");
 
-    return bolas;
+    const gente = Array.from({ length: todo }, (_, i) =>
+      boneco(
+        `${p}b${i}`,
+        (i % porLinha) * passo + passo / 2,
+        chao(Math.floor(i / porLinha)),
+        altura,
+        i < parte,
+      ),
+    ).join("\n          ");
+
+    return `${chaos}\n          ${gente}`;
   },
 
   tweens: (p, inicio, duracao, { parte = 7, todo = 10 }) => {
     // As cheias acendem uma a uma, no ritmo da fala; as vazias já estão lá.
     const janela = Math.min(duracao * 0.55, 1.6);
     const passo = parte > 1 ? janela / parte : 0;
-    const { raio } = gradeDaProporcao(todo);
+    const { altura } = fileiraDeGente(todo);
 
     return Array.from({ length: todo }, (_, i) => {
       if (i >= parte) {
-        return `  tl.fromTo("#${p}b${i}", { opacity: 0 }, { opacity: 0.28, duration: 0.3, ease: "none", immediateRender: false }, ${(
+        return `  tl.fromTo("#${p}b${i}", { opacity: 0 }, { opacity: 0.26, duration: 0.3, ease: "none", immediateRender: false }, ${(
           inicio + 0.1
         ).toFixed(3)});`;
       }
+
       /*
-       * Cresce pelo atributo `r`, não por `scale`. Escalar um <circle>
-       * com transformOrigin em porcentagem deixava a bolinha parada um
-       * raio acima e à esquerda do lugar — as cheias desalinhadas das
-       * vazias, que não têm tween de escala. Animar o raio não envolve
-       * transform nenhum, então não há origem para errar.
+       * O boneco SOBE para o lugar: translacao pura, sem escala.
+       *
+       * A primeira tentativa foi `scaleY` com `svgOrigin` nos pes, para
+       * ele crescer do chao. Renderizou com os bonecos acesos flutuando
+       * uma altura inteira acima da linha do chao, enquanto os apagados
+       * — que so tem tween de opacidade — ficavam no lugar certo. Ou
+       * seja: a escala em si deslocava o grupo. Translacao nao tem
+       * origem, entao nao ha o que errar, e e a mesma licao das
+       * bolinhas antigas por outro caminho.
        */
-      return `  tl.fromTo("#${p}b${i}", { attr: { r: 0 }, opacity: 0 }, { attr: { r: ${n(
-        raio,
-      )} }, opacity: 1, duration: 0.34, ease: "back.out(1.8)", immediateRender: false }, ${(
-        inicio + 0.25 + i * passo
+      return `  tl.fromTo("#${p}b${i}", { opacity: 0, y: ${n(
+        altura * 0.22,
+      )} }, { opacity: 1, y: 0, duration: 0.38, ease: "back.out(1.6)", immediateRender: false }, ${(
+        inicio +
+        0.25 +
+        i * passo
       ).toFixed(3)});`;
     }).join("\n");
   },
