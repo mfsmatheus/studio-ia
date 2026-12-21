@@ -12,6 +12,7 @@
 
 import {
   motivoDaCena,
+  type MotivoDaCena,
   MOTIVO_ALTURA,
   MOTIVO_CAIXA_ALTURA,
   MOTIVO_CAIXA_LARGURA,
@@ -97,6 +98,40 @@ const FAIXA_BASE = 840;
  * descuido que o check deixou passar.
  */
 const FAIXA_BASE_SOLO = 1140;
+
+/*
+ * A LEGENDA do motion, desde a reforma de 21/12.
+ *
+ * As tres referencias que ele trouxe tem todas a mesma gramatica: uma
+ * caixinha de tres ou quatro palavras embaixo, entre 65% e 73% da
+ * altura, com uma palavra na cor de destaque — e o meio do quadro
+ * inteiro livre para o desenho. O nosso era o contrario: a frase inteira
+ * grande no terco de cima e a figura espremida no que sobrava.
+ *
+ * 1230..1470 sao 64%..77% de 1920. Fica abaixo do limite de y=1200 que o
+ * audit de layout aponta, e isso e DELIBERADO: o audit e conservador e
+ * as tres referencias, que sao reels publicados, poem a legenda
+ * exatamente ai. Por isso a faixa leva data-layout-allow-safe-zone.
+ */
+const LEGENDA_TOPO = 1230;
+const LEGENDA_ALTURA = 240;
+/** Onde os pedacos se revezam. O resto da faixa e da pilula. */
+const LEGENDA_CAIXA_ALTURA = 168;
+const LEGENDA_MARGEM = 140;
+/*
+ * A etiqueta saiu de dentro da cena e virou elemento do FILME.
+ *
+ * Ela e o titulo do video: igual em todas as cenas. Dentro da cena, era
+ * redesenhada a cada corte junto com todo o resto — e repintar o quadro
+ * inteiro a cada 3,5s e exatamente o que as referencias nunca fazem.
+ * Uma vez so, parada no alto, ela vira ancora em vez de corte.
+ */
+const ETIQUETA_TOPO = 150;
+/*
+ * Quantas palavras cabem numa leva. Nas referencias sao tres ou quatro;
+ * cinco e o teto porque a sexta ja empurra para uma terceira linha.
+ */
+const MAX_PALAVRAS_LEGENDA = 5;
 const MARGEM_SOLO = 240;
 const MARGEM_LATERAL = 200;
 
@@ -398,39 +433,183 @@ function fagulhasDoFilme(duracao: number): { marcacao: string; tweens: string } 
   return { marcacao: spans.join("\n          "), tweens: linhas.join("\n") };
 }
 
+/**
+ * Quebra a fala da cena em levas do tamanho de uma legenda.
+ *
+ * Quebra em pontuacao antes de quebrar por contagem: "Mae... Ceia...
+ * Churrasco..." tem que virar tres levas, nao uma leva de cinco
+ * palavras, porque e assim que a narracao as diz. Leva de uma palavra
+ * sozinha no fim volta para a anterior — orfa na tela le como defeito.
+ */
+function pedacosDaLegenda(palavras: Palavra[]): { de: number; ate: number }[] {
+  const pedacos: { de: number; ate: number }[] = [];
+  let de = 0;
+
+  for (let i = 0; i < palavras.length; i++) {
+    const fecha = /[.,;:!?\u2026]$/.test(palavras[i].texto);
+    const cheio = i - de + 1 >= MAX_PALAVRAS_LEGENDA;
+    if (fecha || cheio || i === palavras.length - 1) {
+      pedacos.push({ de, ate: i + 1 });
+      de = i + 1;
+    }
+  }
+
+  /*
+   * Leva de uma palavra sozinha e defeito de tela, em qualquer posicao.
+   * "Em vez de contratar mais" / "gente," dava uma leva inteira so com
+   * "gente," no meio do quadro. Ela volta para a leva anterior (ou para
+   * a seguinte, se for a primeira), mesmo que isso passe de cinco: seis
+   * palavras curtas cabem, uma palavra sozinha nao se explica.
+   */
+  for (let k = pedacos.length - 1; k >= 0; k--) {
+    if (pedacos[k].ate - pedacos[k].de > 1) continue;
+    if (k > 0) {
+      pedacos[k - 1].ate = pedacos[k].ate;
+      pedacos.splice(k, 1);
+    } else if (pedacos.length > 1) {
+      pedacos[1].de = pedacos[0].de;
+      pedacos.splice(0, 1);
+    }
+  }
+
+  return pedacos;
+}
+
+/**
+ * O corpo de uma leva.
+ *
+ * Degrau de tabela e nao conta de area: a legenda nao enche faixa
+ * nenhuma, ela e uma caixinha de tamanho constante embaixo do desenho.
+ * Variar muito o corpo entre levas faria a legenda pular de tamanho a
+ * cada tres palavras.
+ */
+function corpoDaLegenda(palavras: Palavra[]): number {
+  const caracteres = palavras.reduce((n, p) => n + p.texto.length + 1, -1);
+  return caracteres <= 18 ? 64 : caracteres <= 30 ? 58 : 50;
+}
+
+/**
+ * Um desenho pode atravessar varias cenas, e e essa a reforma.
+ *
+ * Nas tres referencias nao ha UM corte em 162 segundos: o mundo fica e
+ * as coisas entram nele. Aqui o desenho morava dentro da cena, entao
+ * sumia e voltava a cada 3,5s junto com o texto — o quadro inteiro era
+ * repintado, que e a definicao de corte.
+ *
+ * Agora ele tem clipe proprio, com tempo proprio, e dura enquanto durar
+ * o assunto. Duas coisas o fazem durar:
+ *
+ * 1. Cena cujo argumento nenhum motivo sabe desenhar (o antigo "solo")
+ *    nao apaga o quadro: ela HERDA o desenho que ja estava la. Antes
+ *    ficava um buraco no meio com uma legenda pequena embaixo.
+ * 2. Duas cenas seguidas que pedem o mesmo desenho com os mesmos dados
+ *    viram UM trecho. Redesenhar o mesmo icone pisca, e piscar le como
+ *    defeito.
+ */
+type TrechoDoMotivo = { escolha: MotivoDaCena; inicio: number; fim: number };
+
+function trechosDoMotivo(cenas: Cena[]): {
+  trechos: TrechoDoMotivo[];
+  porCena: number[];
+} {
+  const trechos: TrechoDoMotivo[] = [];
+  const porCena: number[] = [];
+  const chave = (e: MotivoDaCena) => `${e.motivo.id}|${JSON.stringify(e.dados)}`;
+
+  for (const cena of cenas) {
+    const propria = motivoDaCena(cena);
+    const atual = trechos[trechos.length - 1];
+    const desenha = propria.motivo.id !== "repouso";
+
+    if (desenha && (!atual || chave(atual.escolha) !== chave(propria))) {
+      trechos.push({ escolha: propria, inicio: cena.inicio, fim: cena.fim });
+    } else if (atual) {
+      atual.fim = cena.fim;
+    } else {
+      // Antes do primeiro desenho do filme nao ha o que herdar.
+      porCena.push(-1);
+      continue;
+    }
+
+    porCena.push(trechos.length - 1);
+  }
+
+  return { trechos, porCena };
+}
+
+function marcacaoDoMotivo(trecho: TrechoDoMotivo, indice: number): string {
+  return `      <div
+        class="clip motivo-clipe"
+        data-start="${trecho.inicio.toFixed(3)}"
+        data-duration="${(trecho.fim - trecho.inicio).toFixed(3)}"
+        data-track-kind="graphics"
+      >
+        <svg class="cena-motivo" viewBox="0 0 ${MOTIVO_LARGURA} ${MOTIVO_ALTURA}" fill="none">
+          ${trecho.escolha.motivo.marcacao(`m${indice}`, trecho.escolha.dados)}
+        </svg>
+      </div>`;
+}
+
+function tweensDoMotivo(trecho: TrechoDoMotivo, indice: number): string {
+  return trecho.escolha.motivo.tweens(
+    `m${indice}`,
+    trecho.inicio,
+    trecho.fim - trecho.inicio,
+    trecho.escolha.dados,
+  );
+}
+
 function marcacaoDaCena(
   cena: Cena,
   indice: number,
   ultima: boolean,
-  etiqueta: string,
   palco: boolean,
+  escolha: MotivoDaCena,
+  temFigura: boolean,
 ): string {
-  const { motivo, dados } = motivoDaCena(cena);
-  const figura = motivo.marcacao(`m${indice}`, dados);
+  const { dados } = escolha;
 
   /*
-   * Cena sem figura é cena cujo argumento nenhum motivo sabe desenhar.
-   * Antes ela ganhava uma forma de onda genérica, que é exatamente o
-   * enfeite aleatório que este formato existe para não fazer: um desenho
-   * que não diz nada sobre a frase. Agora não desenha nada.
+   * Cena sem figura agora so acontece ANTES do primeiro desenho do
+   * filme: dali em diante toda cena ou traz um desenho ou herda o
+   * anterior. Ver trechosDoMotivo.
    */
   /*
    * No palco não existe cena solo: quem segura o quadro quando nenhum
    * motivo sabe desenhar a frase é a pessoa falando. A faixa alta do
    * solo desceria a frase até y=1140, em cima da cara dela.
    */
-  const solo = figura.trim() === "" && !palco;
+  const solo = !temFigura && !palco;
   const chamada = ultima ? chamadaDaCena(cena) : null;
   const corpo = corpoDaFrase(cena.palavras, solo, palco, chamada !== null);
   // Pílula e motivo dizendo a mesma coisa: a pílula larga o ícone.
   const repeteOMotivo = Boolean(chamada && dados.icone && chamada.gemeos.includes(dados.icone.chave));
 
-  const palavras = cena.palavras
-    .map((palavra, i) => {
-      const destaque = ehNumero(palavra.texto) ? " palavra--destaque" : "";
-      return `<span class="palavra${destaque}" id="c${indice}p${i}">${escapar(palavra.texto)}</span>`;
-    })
-    .join("\n            ");
+  const spans = cena.palavras.map((palavra, i) => {
+    const destaque = ehNumero(palavra.texto) ? " palavra--destaque" : "";
+    return `<span class="palavra${destaque}" id="c${indice}p${i}">${escapar(palavra.texto)}</span>`;
+  });
+
+  /*
+   * No motion a fala vira LEVAS de tres a cinco palavras que se revezam
+   * na caixinha de baixo; no palco continua sendo a frase inteira na
+   * faixa do meio, porque la quem carrega o quadro e a pessoa e a faixa
+   * tem 190px de altura.
+   */
+  const blocoFrase = palco
+    ? `<p class="frase">
+              ${spans.join("\n            ")}
+            </p>`
+    : `<div class="legenda-caixa">
+              ${pedacosDaLegenda(cena.palavras)
+                .map(
+                  (pedaco, k) =>
+                    `<p class="legenda" id="c${indice}L${k}" style="font-size: ${corpoDaLegenda(
+                      cena.palavras.slice(pedaco.de, pedaco.ate),
+                    )}px">${spans.slice(pedaco.de, pedaco.ate).join(" ")}</p>`,
+                )
+                .join("\n              ")}
+            </div>`;
 
   return `      <div
         class="clip cena"
@@ -441,22 +620,10 @@ function marcacaoDaCena(
       >
         <div class="cena-interna" id="cena${indice}i">
           ${ultima ? `<div class="estouro" id="estouro${indice}"></div>` : ""}
-          <div class="cena-texto${
-            solo ? " cena-texto--solo" : ""
-          }" style="font-size: ${corpo}px"${solo ? " data-layout-allow-safe-zone" : ""}>
-            ${
-              /*
-               * Sem etiqueta no palco. Ela existe para dar peso editorial
-               * a um quadro que só tem texto; aqui quem dá peso é a pessoa
-               * falando. E a faixa do palco é metade da do motion: com a
-               * etiqueta e a pílula juntas o bloco estourava para cima e
-               * ia colidir com a figura.
-               */
-              etiqueta && !palco ? `<p class="etiqueta">${escapar(etiqueta)}</p>` : ""
-            }
-            <p class="frase">
-              ${palavras}
-            </p>
+          <div class="${palco ? "cena-texto" : "legenda-faixa"}"${
+            palco ? ` style="font-size: ${corpo}px"` : " data-layout-allow-safe-zone"
+          }>
+            ${blocoFrase}
             ${
               chamada
                 ? `<div class="chamada" id="chamada${indice}">
@@ -470,13 +637,6 @@ function marcacaoDaCena(
                 : ""
             }
           </div>
-          ${
-            solo
-              ? ""
-              : `<svg class="cena-motivo" viewBox="0 0 ${MOTIVO_LARGURA} ${MOTIVO_ALTURA}" fill="none">
-            ${figura}
-          </svg>`
-          }
         </div>
       </div>`;
 }
@@ -486,6 +646,7 @@ function tweensDaCena(
   indice: number,
   ultima: boolean,
   face: Cores,
+  palco: boolean,
 ): string {
   const linhas: string[] = [];
   const duracao = cena.fim - cena.inicio;
@@ -587,6 +748,37 @@ function tweensDaCena(
     return quando;
   });
 
+  /*
+   * As levas da legenda se revezam na caixinha de baixo: a seguinte
+   * acende um pouco antes de a anterior apagar, senao a caixa pisca
+   * vazia entre duas e o olho le isso como corte.
+   *
+   * A primeira leva acende com a cena, nao com a primeira palavra: no
+   * frame em que a cena entra a legenda ja tem que estar la.
+   */
+  if (!palco) {
+    const pedacos = pedacosDaLegenda(cena.palavras);
+
+    pedacos.forEach((pedaco, k) => {
+      const entra = k === 0 ? cena.inicio : Math.max(cena.inicio, quandos[pedaco.de] - 0.08);
+      linhas.push(
+        `  tl.fromTo("#c${indice}L${k}", { opacity: 0 }, { opacity: 1, duration: 0.22, ease: "power2.out", immediateRender: false }, ${entra.toFixed(
+          3,
+        )});`,
+      );
+
+      const proximo = pedacos[k + 1];
+      if (proximo) {
+        const sai = Math.max(entra + 0.25, quandos[proximo.de] - 0.16);
+        linhas.push(
+          `  tl.to("#c${indice}L${k}", { opacity: 0, duration: 0.14, ease: "power2.in" }, ${sai.toFixed(
+            3,
+          )});`,
+        );
+      }
+    });
+  }
+
   cena.palavras.forEach((palavra, i) => {
     const quando = quandos[i];
 
@@ -662,9 +854,6 @@ function tweensDaCena(
       );
     }
   });
-
-  const { motivo, dados } = motivoDaCena(cena);
-  linhas.push(motivo.tweens(`m${indice}`, cena.inicio, duracao, dados));
 
   /*
    * Um `set` de duração zero não é reaplicado quando a cauda do filme é
@@ -762,11 +951,47 @@ export function gerarComposicao(entrada: EntradaMotion): string {
 
   const faisca = fagulhasDoFilme(duracaoFilme);
   const fagulhas = faisca.marcacao;
+  const { trechos, porCena } = trechosDoMotivo(cenas);
+  /*
+   * Os clipes do desenho vem ANTES dos clipes de cena no documento: a
+   * legenda e irma deles e tem que ficar por cima. Eles nao se cruzam no
+   * quadro (desenho ate y=1180, legenda a partir de 1230), mas a ordem
+   * certa e de graca e um motivo que cresca nao passa a cobrir texto.
+   */
+  const desenhos = trechos.map(marcacaoDoMotivo).join("\n");
+  const desenhosTweens = trechos.map(tweensDoMotivo).join("\n");
+
   const marcacao = cenas
-    .map((cena, i) => marcacaoDaCena(cena, i, i === cenas.length - 1, etiqueta, palco))
+    .map((cena, i) =>
+      marcacaoDaCena(
+        cena,
+        i,
+        i === cenas.length - 1,
+        palco,
+        porCena[i] >= 0 ? trechos[porCena[i]].escolha : motivoDaCena(cena),
+        porCena[i] >= 0,
+      ),
+    )
     .join("\n");
+  /*
+   * A face do look troca por DESENHO, nao por cena.
+   *
+   * Trocar por cena repintava o quadro inteiro a cada 3,5s, e era metade
+   * do que fazia o formato parecer cortado. Pior: agora que o desenho
+   * atravessa cenas, a cor mudaria por baixo de um desenho que ficou —
+   * o olho le isso como corte com o desenho sobrevivendo, que e o pior
+   * dos dois mundos. Por trecho, a cor muda quando o assunto muda.
+   */
   const tweens = cenas
-    .map((cena, i) => tweensDaCena(cena, i, i === cenas.length - 1, faces[i % faces.length]))
+    .map((cena, i) =>
+      tweensDaCena(
+        cena,
+        i,
+        i === cenas.length - 1,
+        faces[Math.max(porCena[i], 0) % faces.length],
+        palco,
+      ),
+    )
     .join("\n");
 
   return `<!doctype html>
@@ -861,6 +1086,67 @@ export function gerarComposicao(entrada: EntradaMotion): string {
       .cena-texto--solo {
         height: ${FAIXA_BASE_SOLO - FAIXA_TOPO}px;
         padding: 0 ${MARGEM_SOLO}px;
+      }
+
+      /*
+       * O desenho tem clipe proprio, fora da cena, e por isso precisa do
+       * seu proprio quadro cheio para se posicionar dentro.
+       */
+      .motivo-clipe {
+        position: absolute;
+        inset: 0;
+      }
+
+      /*
+       * A legenda do motion: caixinha embaixo, tres a cinco palavras, as
+       * levas se revezando no mesmo lugar. E por isso que cada leva e
+       * absoluta dentro da caixa: empilhadas no fluxo, cada uma
+       * empurraria a seguinte e a caixa saltaria de altura.
+       */
+      .legenda-faixa {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: ${LEGENDA_TOPO}px;
+        height: ${LEGENDA_ALTURA}px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 0 ${LEGENDA_MARGEM}px;
+        text-align: center;
+      }
+      .legenda-caixa {
+        position: relative;
+        width: 100%;
+        height: ${LEGENDA_CAIXA_ALTURA}px;
+      }
+      .legenda {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 0 14px;
+        line-height: 1.22;
+        font-weight: 700;
+        opacity: 0;
+      }
+
+      /*
+       * A etiqueta do filme fica parada no alto, uma so para o video
+       * inteiro. Ver ETIQUETA_TOPO.
+       */
+      .etiqueta-filme {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: ${ETIQUETA_TOPO}px;
+        text-align: center;
       }
 
       /*
@@ -1041,7 +1327,14 @@ export function gerarComposicao(entrada: EntradaMotion): string {
              curva ler como curva e não como uma faixa colada na borda. -->
         <div id="base" data-layout-allow-overflow></div>
         <div id="fagulhas">${fagulhas}</div>
+        ${
+          etiqueta && !palco
+            ? `<div class="etiqueta-filme"><p class="etiqueta">${escapar(etiqueta)}</p></div>`
+            : ""
+        }
       </div>
+
+${desenhos}
 
 ${marcacao}
 
@@ -1085,6 +1378,8 @@ ${marcacao}
       tl.fromTo("#base", { y: 34 }, { y: -34, duration: ${total}, ease: "none", immediateRender: false }, 0);
 
 ${faisca.tweens}
+
+${desenhosTweens}
 
 ${tweens}
 

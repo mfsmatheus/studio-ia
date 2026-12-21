@@ -57,7 +57,16 @@ export const MOTIVO_LARGURA = 660;
  * da caixa, e é isso que preenche o terço de baixo do quadro. Só palavra
  * precisa parar aqui.
  */
-export const MOTIVO_TEXTO_BASE = 188;
+/*
+ * 620 desde 21/12, ou seja: não há mais teto, é a altura inteira do
+ * viewBox.
+ *
+ * Havia teto porque a figura morava em y=960..1700 do quadro e palavra
+ * abaixo de y=1200 fica debaixo da legenda do app. Na reforma ela passou
+ * a morar em y=280..1180: o ponto mais baixo do desenho é 1180, acima do
+ * limite, então palavra dentro do motivo pode ir até o fim da caixa.
+ */
+export const MOTIVO_TEXTO_BASE = 620;
 /*
  * E até onde texto pode ir para a DIREITA, pela mesma medição: abaixo de
  * y=840 o trilho de botões do TikTok já reclama de um bloco que termina
@@ -66,8 +75,13 @@ export const MOTIVO_TEXTO_BASE = 188;
  * De novo, só vale para palavra. A caixa do motivo vai até x=960 e os
  * círculos da proporção usam isso inteiro.
  */
-export const MOTIVO_TEXTO_DIREITA = 534;
-export const MOTIVO_ALTURA = 580;
+/*
+ * A direita ainda tem teto, por outro motivo: o trilho de botões do
+ * TikTok come x>780 do quadro abaixo de y=840. A caixa agora começa em
+ * x=60 e escala por 1,4516, então 780 do quadro são 496 daqui.
+ */
+export const MOTIVO_TEXTO_DIREITA = 496;
+export const MOTIVO_ALTURA = 620;
 
 /*
  * E aqui o retângulo que ela ocupa no quadro de 1080×1920.
@@ -85,7 +99,7 @@ export const MOTIVO_ALTURA = 580;
  * desenham com folga nas bordas. Em troca, a figura dobra de área e
  * fecha o vão entre o texto e o horizonte.
  */
-export const MOTIVO_CAIXA_LARGURA = 840;
+export const MOTIVO_CAIXA_LARGURA = 960;
 /*
  * 740 e nao 535 desde 21/12.
  *
@@ -102,9 +116,18 @@ export const MOTIVO_CAIXA_LARGURA = 840;
  *   texto para em MOTIVO_TEXTO_BASE porque abaixo de y=1200 a legenda do
  *   app cobre. Forma desce, palavra nao.
  */
-export const MOTIVO_CAIXA_ALTURA = 740;
+export const MOTIVO_CAIXA_ALTURA = 900;
 export const MOTIVO_X = (1080 - MOTIVO_CAIXA_LARGURA) / 2;
-export const MOTIVO_TOPO = 960;
+/*
+ * 280 desde 21/12: o desenho subiu para o MEIO do quadro.
+ *
+ * É a reforma contra as três referências. Nelas a legenda é pequena e
+ * mora embaixo (65–73% da altura) e o meio inteiro é do desenho. Aqui
+ * era o contrário: a frase ocupava o terço de cima e a figura ficava
+ * espremida no que sobrava, com 840 de largura. Agora são 960×900 em
+ * y=280..1180.
+ */
+export const MOTIVO_TOPO = 280;
 
 /*
  * As cores vêm do look escolhido para o vídeo (./looks), por variável CSS
@@ -136,8 +159,14 @@ function gradeDaProporcao(todo: number) {
   const porLinha = todo > 6 ? Math.ceil(todo / 2) : todo;
   const linhas = Math.ceil(todo / porLinha);
   const passo = MOTIVO_LARGURA / porLinha;
-  const raio = Math.min(passo * 0.34, 46);
-  const alturaLinha = raio * 2.8;
+  /*
+   * 0,40 e teto de 56 desde a reforma de 21/12. A bolinha e limitada pela
+   * LARGURA — cinco por linha em 660 —, entao a caixa mais alta nao a faz
+   * crescer sozinha; o que da para fazer e apertar menos o vao entre
+   * elas. Em 0,34 as duas fileiras ocupavam metade do que podiam.
+   */
+  const raio = Math.min(passo * 0.4, 56);
+  const alturaLinha = raio * 3;
   const topo = (MOTIVO_ALTURA - alturaLinha * linhas) / 2 + raio;
 
   return { porLinha, passo, raio, alturaLinha, topo };
@@ -763,7 +792,7 @@ const lista: Motivo = {
  * deixa 30 de folga em cima e embaixo para o traco, que e desenhado com
  * `stroke-linecap: round` e sangra meia espessura para fora do path.
  */
-const LADO_ICONE = 520;
+const LADO_ICONE = 560;
 
 /**
  * Coloca um ícone de 24×24 em qualquer lugar da área do motivo.
