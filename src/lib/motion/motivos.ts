@@ -860,18 +860,13 @@ const lista: Motivo = {
 /* ------------------------------------------------------------------ */
 
 /*
- * Lado do ícone dentro da área do motivo, quando ele é a figura.
- *
- * Era 360 porque a área tinha 420 de altura e um quadrado nao cabia
- * maior — no quadro isso dava 458px de 1080, um desenho pequeno boiando
- * com 425px de preto embaixo. Com a área em 580 o quadrado cabe em 520,
- * que no quadro sao 663px: 2,1 vezes a area de tinta.
- *
- * O teto continua sendo a altura da área, nao um numero escolhido: 520
- * deixa 30 de folga em cima e embaixo para o traco, que e desenhado com
- * `stroke-linecap: round` e sangra meia espessura para fora do path.
+ * O ícone já foi a figura inteira, grande no meio do quadro, e por isso
+ * existia um LADO_ICONE de 560 aqui. Ele saiu em 22/12: o ícone deixou
+ * de ser o desenho e passou a ser o que a cena mostra, dentro do painel
+ * (ver LADO_ICONE_NO_PAINEL). Crescer o pictograma era resolver o
+ * quadro vazio pelo lado errado — o que faltava não era tamanho, era
+ * alguém na cena.
  */
-const LADO_ICONE = 560;
 
 /**
  * Coloca um ícone de 24×24 em qualquer lugar da área do motivo.
@@ -916,20 +911,143 @@ function desenharTraco(seletor: string, inicio: number, duracao: number): string
   )}, stagger: 0.1, ease: "power2.out", immediateRender: false }, ${inicio.toFixed(3)});`;
 }
 
+/* ------------------------------------------------------------------ */
+/* O mundo — chao, reflexo e painel, as pecas que a cena reusa         */
+/* ------------------------------------------------------------------ */
+
+/** Onde a gente pisa, no viewBox do motivo. */
+const CHAO = 520;
+
+/**
+ * O chao: uma linha e o reflexo do que estiver em pe nela.
+ *
+ * Na referencia da sala de aula, o chao e o que tira o desenho do vazio
+ * — sem ele os bonecos pairam e a cena vira clipart. O reflexo e
+ * literalmente o mesmo desenho espelhado em volta da linha, bem
+ * apagado; os 100 pontos que sobram ate o fim do viewBox cortam ele na
+ * altura do joelho, que e como reflexo se comporta mesmo.
+ *
+ * `scale(1,-1)` seguido de `translate` e transform de MARCACAO, nao de
+ * animacao: ele nao e tocado por tween nenhum, entao nao ha origem para
+ * o GSAP errar (ver o comentario da entrada da proporcao).
+ */
+function chaoComReflexo(id: string, refletido: string): string {
+  const sobra = MOTIVO_ALTURA - CHAO;
+
+  /*
+   * A mascara em degrade e obrigatoria, nao enfeite. A primeira versao
+   * era o espelho cru a 12%: com a pessoa de 240 e so 100 pontos ate o
+   * fim do viewBox, o reflexo era cortado na coxa, com a mesma forca do
+   * topo ao corte. Lia como um segundo boneco pendurado de cabeca para
+   * baixo, nao como reflexo. Com o degrade ele some antes de ser
+   * cortado, que e o que reflexo faz.
+   */
+  return `<defs>
+            <linearGradient id="${id}d" x1="0" y1="${n(CHAO)}" x2="0" y2="${n(
+              MOTIVO_ALTURA,
+            )}" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#fff" stop-opacity="0.6" />
+              <stop offset="1" stop-color="#fff" stop-opacity="0" />
+            </linearGradient>
+            <mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="${n(CHAO)}" width="${n(
+              MOTIVO_LARGURA,
+            )}" height="${n(sobra)}">
+              <rect x="0" y="${n(CHAO)}" width="${n(MOTIVO_LARGURA)}" height="${n(
+                sobra,
+              )}" fill="url(#${id}d)" />
+            </mask>
+          </defs>
+          <path d="M0 ${n(CHAO)} H${n(
+            MOTIVO_LARGURA,
+          )}" style="stroke:${CLARO};fill:none" stroke-width="2" opacity="0.22" />
+          <g id="${id}" opacity="0" mask="url(#${id}m)">
+            <g transform="translate(0 ${n(CHAO * 2)}) scale(1 -1)">${refletido}</g>
+          </g>`;
+}
+
+/**
+ * O painel: a superficie em cima onde o assunto aparece.
+ *
+ * Nas referencias o argumento nunca esta solto no ar — ele esta num
+ * quadro, numa tela, num cartaz. O painel e o que separa "um icone
+ * grande no meio do nada" de "uma coisa em cima de uma mesa".
+ */
+const PAINEL_LARGURA = 420;
+const PAINEL_ALTURA = 240;
+
+function painel(id: string, conteudo: string): string {
+  return `<g id="${id}" opacity="0">
+            <rect x="${n((MOTIVO_LARGURA - PAINEL_LARGURA) / 2)}" y="0" width="${n(
+              PAINEL_LARGURA,
+            )}" height="${n(
+              PAINEL_ALTURA,
+            )}" rx="28" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.06" stroke-width="3" stroke-opacity="0.45" />
+            ${conteudo}
+          </g>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Assunto — uma pessoa e a coisa de que a frase fala                  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Era um icone grande sozinho no meio do quadro. Virou cena em 22/12,
+ * pelo mesmo pedido que trocou as bolinhas por gente: um pictograma
+ * pairando nao diz que ali tem alguem. Agora o icone mora num painel em
+ * cima e tem uma pessoa de pe embaixo dele, no chao, com reflexo.
+ *
+ * O icone encolheu de 560 para 230 e isso e de proposito: ele deixou de
+ * ser o desenho inteiro e passou a ser o que a cena mostra.
+ */
+const LADO_ICONE_NO_PAINEL = 180;
+/*
+ * 240 e nao 190: com a pessoa menor que isso o painel virava o desenho
+ * e ela o detalhe, que e o erro que esta cena existe para corrigir.
+ * 240 abaixo de CHAO=520 comeca em 280, 40 abaixo do painel.
+ */
+const ALTURA_PESSOA = 240;
+
 const assunto: Motivo = {
   id: "assunto",
 
   marcacao: (p, { icone }) => {
     if (!icone) return "";
 
-    const x = (MOTIVO_LARGURA - LADO_ICONE) / 2;
-    const y = (MOTIVO_ALTURA - LADO_ICONE) / 2;
+    const meio = MOTIVO_LARGURA / 2;
+    const pessoa = boneco(`${p}pessoa`, meio, CHAO, ALTURA_PESSOA, true);
+    /* Aceso tambem no reflexo: reflexo tem a cor do que reflete, e quem
+       o apaga e a mascara, nao a cor. */
+    const espelho = boneco(`${p}espelho`, meio, CHAO, ALTURA_PESSOA, true);
 
-    return `<g id="${p}assunto">${desenharIcone(icone, x, y, LADO_ICONE)}</g>`;
+    return `${chaoComReflexo(`${p}reflexo`, espelho)}
+          ${painel(
+            `${p}painel`,
+            desenharIcone(
+              icone,
+              meio - LADO_ICONE_NO_PAINEL / 2,
+              PAINEL_ALTURA / 2 - LADO_ICONE_NO_PAINEL / 2,
+              LADO_ICONE_NO_PAINEL,
+            ),
+          )}
+          ${pessoa}`;
   },
 
-  tweens: (p, inicio, duracao, { icone }) =>
-    icone ? desenharTraco(`#${p}assunto`, inicio + 0.12, duracao) : "",
+  tweens: (p, inicio, duracao, { icone }) => {
+    if (!icone) return "";
+
+    return [
+      `  tl.fromTo("#${p}painel", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.42, ease: "power2.out", immediateRender: false }, ${(
+        inicio + 0.08
+      ).toFixed(3)});`,
+      desenharTraco(`#${p}painel`, inicio + 0.3, duracao),
+      `  tl.fromTo("#${p}pessoa", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.4, ease: "back.out(1.5)", immediateRender: false }, ${(
+        inicio + 0.26
+      ).toFixed(3)});`,
+      `  tl.fromTo("#${p}reflexo", { opacity: 0 }, { opacity: 0.3, duration: 0.4, ease: "none", immediateRender: false }, ${(
+        inicio + 0.34
+      ).toFixed(3)});`,
+    ].join("\n");
+  },
 };
 
 /* ------------------------------------------------------------------ */
