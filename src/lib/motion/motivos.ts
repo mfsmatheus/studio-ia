@@ -67,7 +67,7 @@ export const MOTIVO_TEXTO_BASE = 188;
  * círculos da proporção usam isso inteiro.
  */
 export const MOTIVO_TEXTO_DIREITA = 534;
-export const MOTIVO_ALTURA = 420;
+export const MOTIVO_ALTURA = 580;
 
 /*
  * E aqui o retângulo que ela ocupa no quadro de 1080×1920.
@@ -86,7 +86,23 @@ export const MOTIVO_ALTURA = 420;
  * fecha o vão entre o texto e o horizonte.
  */
 export const MOTIVO_CAIXA_LARGURA = 840;
-export const MOTIVO_CAIXA_ALTURA = 535;
+/*
+ * 740 e nao 535 desde 21/12.
+ *
+ * Medido quadro a quadro: com 535 a tinta da cena acabava em y=1255..1418
+ * e os ultimos 425px do quadro (22%) nao recebiam nada. A caixa nao podia
+ * crescer de largura — 840 ja e a zona segura inteira — entao cresceu de
+ * altura, junto com o viewBox, para a ESCALA nao mudar.
+ *
+ * Nem todo motivo ganha com isso, e isso esta certo:
+ * - assunto e comparacao DESENHAM maior, e sao a maioria das cenas;
+ * - proporcao nao muda de tamanho (o raio vem da largura, 5 bolas em 660)
+ *   e so desce;
+ * - lista nao muda nada, de proposito: as barras dela carregam TEXTO, e
+ *   texto para em MOTIVO_TEXTO_BASE porque abaixo de y=1200 a legenda do
+ *   app cobre. Forma desce, palavra nao.
+ */
+export const MOTIVO_CAIXA_ALTURA = 740;
 export const MOTIVO_X = (1080 - MOTIVO_CAIXA_LARGURA) / 2;
 export const MOTIVO_TOPO = 960;
 
@@ -735,8 +751,19 @@ const lista: Motivo = {
 /* Assunto — o que a frase fala, desenhado                             */
 /* ------------------------------------------------------------------ */
 
-/** Lado do ícone dentro da área do motivo, quando ele é a figura. */
-const LADO_ICONE = 360;
+/*
+ * Lado do ícone dentro da área do motivo, quando ele é a figura.
+ *
+ * Era 360 porque a área tinha 420 de altura e um quadrado nao cabia
+ * maior — no quadro isso dava 458px de 1080, um desenho pequeno boiando
+ * com 425px de preto embaixo. Com a área em 580 o quadrado cabe em 520,
+ * que no quadro sao 663px: 2,1 vezes a area de tinta.
+ *
+ * O teto continua sendo a altura da área, nao um numero escolhido: 520
+ * deixa 30 de folga em cima e embaixo para o traco, que e desenhado com
+ * `stroke-linecap: round` e sangra meia espessura para fora do path.
+ */
+const LADO_ICONE = 520;
 
 /**
  * Coloca um ícone de 24×24 em qualquer lugar da área do motivo.
