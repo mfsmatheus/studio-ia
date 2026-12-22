@@ -517,7 +517,29 @@ const PERMANENCIA_MAX = 5.2;
 /** O quanto o trecho novo entra por cima do velho, para nao piscar. */
 const SOBREPOSICAO_DO_TRECHO = 0.5;
 
-type TrechoDoMotivo = { escolha: MotivoDaCena; inicio: number; fim: number };
+/*
+ * A saida de um desenho.
+ *
+ * Enquanto quase toda cena herdava o desenho anterior, a troca era rara
+ * e o corte seco nao incomodava. Com cada frase desenhando a sua, um
+ * roteiro de 24s troca seis vezes — e a medicao mostrou cinco cortes
+ * secos a limiar 0,15, contra tres no video anterior. O trecho agora
+ * fica no ar um pouco alem da sua ultima cena, sumindo, e o seguinte ja
+ * esta entrando por baixo: cruzamento, nao corte.
+ *
+ * So opacidade. O `hw-boil` e dono de x/y/rotation do mesmo elemento e
+ * reescreve os tres a cada quadro — uma saida que mexesse na posicao
+ * seria sobrescrita no quadro seguinte.
+ */
+const SAIDA_DO_TRECHO = 0.45;
+
+type TrechoDoMotivo = {
+  escolha: MotivoDaCena;
+  inicio: number;
+  fim: number;
+  /** Se este trecho sai sumindo (todos menos o ultimo do filme). */
+  sai?: boolean;
+};
 
 function trechosDoMotivo(cenas: Cena[]): {
   trechos: TrechoDoMotivo[];
@@ -530,8 +552,43 @@ function trechosDoMotivo(cenas: Cena[]): {
   for (const cena of cenas) {
     const propria = motivoDaCena(cena);
     const atual = trechos[trechos.length - 1];
-    const desenha = propria.motivo.id !== "repouso";
-    const novo = desenha && (!atual || chave(atual.escolha) !== chave(propria));
+
+    /*
+     * Dois trechos seguidos nunca saem no mesmo arranjo.
+     *
+     * A variante sai de um hash da frase, o que e certo — o desenho tem
+     * que ser funcao pura da entrada. Mas hash nao sabe o que veio
+     * antes, e num par de frases ele repete metade das vezes: no roteiro
+     * de estetica as duas cenas sem forma cairam ambas no arranjo 1 do
+     * `foco`, uma atras da outra. Aqui, e so aqui, existe o vizinho —
+     * entao e aqui que a alternancia e garantida. Continua
+     * deterministico: o mesmo roteiro da sempre o mesmo video.
+     */
+    if (
+      atual &&
+      atual.escolha.motivo.id === propria.motivo.id &&
+      /*
+       * So quando as duas cenas JA sao trechos diferentes. Duas cenas
+       * que pedem o mesmo desenho com os mesmos dados viram um trecho
+       * so, de proposito (redesenhar o mesmo icone pisca) — virar a
+       * variante delas quebraria essa juncao em dois piscos.
+       */
+      chave(atual.escolha) !== chave(propria) &&
+      ((atual.escolha.dados.variante ?? 0) % 2) === ((propria.dados.variante ?? 0) % 2)
+    ) {
+      propria.dados = { ...propria.dados, variante: (propria.dados.variante ?? 0) + 1 };
+    }
+    /*
+     * Toda cena desenha, desde 22/12.
+     *
+     * Havia aqui um `desenha` que pulava as cenas do motivo `repouso`,
+     * que nao desenhava nada. O efeito real daquilo nao era a cena
+     * ficar so com texto: era o desenho da cena ANTERIOR ficar parado
+     * na tela, porque a cena sem desenho caia na heranca la embaixo.
+     * Num video de 23s a mesma lista de tres barras segurou 14 deles
+     * por esse caminho. O lugar do repouso hoje e o `foco`.
+     */
+    const novo = !atual || chave(atual.escolha) !== chave(propria);
 
     if (novo) {
       trechos.push({ escolha: propria, inicio: cena.inicio, fim: cena.fim });
@@ -558,13 +615,15 @@ function trechosDoMotivo(cenas: Cena[]): {
       });
     } else if (atual) {
       atual.fim = cena.fim;
-    } else {
-      // Antes do primeiro desenho do filme nao ha o que herdar.
-      porCena.push(-1);
-      continue;
     }
 
     porCena.push(trechos.length - 1);
+  }
+
+  /* O ultimo nao sai: ele termina com o filme. */
+  for (let i = 0; i < trechos.length - 1; i += 1) {
+    trechos[i].fim += SAIDA_DO_TRECHO;
+    trechos[i].sai = true;
   }
 
   return { trechos, porCena };
@@ -602,7 +661,33 @@ function tweensDoMotivo(trecho: TrechoDoMotivo, indice: number): string {
    */
   const boil = `  hwBoil(tl, "#m${indice}tela", { amp: 1.6, rot: 0.4, frameDrop: 3, seed: 7 });`;
 
-  return `${boil}\n${trecho.escolha.motivo.tweens(
+  /*
+   * A entrada, o outro lado do cruzamento.
+   *
+   * Sem ela a saida sozinha nao resolvia: medido, 5 cortes a limiar
+   * 0,15 na faixa do desenho, com e sem saida. A causa e que as pecas
+   * de dentro entram com `immediateRender: false`, entao no instante em
+   * que o clipe fica visivel elas ainda estao no estado natural — o
+   * desenho inteiro aparece de uma vez no primeiro quadro e so entao
+   * comeca a animar. Levando a opacidade para o SVG do trecho, o clipe
+   * nasce transparente e sobe por cima do anterior, que desce.
+   */
+  const entrada = `\n  tl.fromTo("#m${indice}tela", { opacity: 0 }, { opacity: 1, duration: ${SAIDA_DO_TRECHO.toFixed(
+    2,
+  )}, ease: "power2.out", immediateRender: false }, ${trecho.inicio.toFixed(3)});`;
+
+  const saida = trecho.sai
+    ? /* fromTo com immediateRender false, como todo o resto do arquivo:
+         um `to` solto so descobre o valor inicial quando renderiza pela
+         primeira vez, e sob busca quadro a quadro isso nao e confiavel. */
+      `\n  tl.fromTo("#m${indice}tela", { opacity: 1 }, { opacity: 0, duration: ${SAIDA_DO_TRECHO.toFixed(
+        2,
+      )}, ease: "power2.in", immediateRender: false }, ${(
+        trecho.fim - SAIDA_DO_TRECHO
+      ).toFixed(3)});`
+    : "";
+
+  return `${boil}${entrada}${saida}\n${trecho.escolha.motivo.tweens(
     `m${indice}`,
     trecho.inicio,
     trecho.fim - trecho.inicio,

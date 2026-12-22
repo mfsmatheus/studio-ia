@@ -35,6 +35,15 @@ export type DadosMotivo = {
   rotulos?: string[];
   /** O assunto da cena, quando alguma palavra tem desenho. */
   icone?: Icone;
+  /**
+   * Qual arranjo o motivo usa, quando ele tem mais de um.
+   *
+   * Sai de um hash da frase, nao de um contador, porque o render precisa
+   * ser funcao pura da entrada: a mesma frase tem que dar o mesmo
+   * desenho em toda geracao. Duas frases seguidas que caem no mesmo
+   * motivo quase sempre caem em arranjos diferentes, que e o ponto.
+   */
+  variante?: number;
 };
 
 /*
@@ -1140,10 +1149,6 @@ const lista: Motivo = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Repouso — nenhum argumento reconhecido                              */
-/* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
 /* Assunto — o que a frase fala, desenhado                             */
 /* ------------------------------------------------------------------ */
 
@@ -1263,10 +1268,10 @@ function chaoComReflexo(id: string, refletido: string): string {
 const PAINEL_LARGURA = 420;
 const PAINEL_ALTURA = 240;
 
-function painel(id: string, conteudo: string): string {
+function painel(id: string, conteudo: string, deslocX = 0, largura = PAINEL_LARGURA): string {
   return `<g id="${id}" opacity="0">
-            <rect x="${n((MOTIVO_LARGURA - PAINEL_LARGURA) / 2)}" y="0" width="${n(
-              PAINEL_LARGURA,
+            <rect x="${n((MOTIVO_LARGURA - largura) / 2 + deslocX)}" y="0" width="${n(
+              largura,
             )}" height="${n(
               PAINEL_ALTURA,
             )}" rx="28" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.06" stroke-width="3" stroke-opacity="0.45" />
@@ -1295,36 +1300,61 @@ const LADO_ICONE_NO_PAINEL = 180;
  */
 const ALTURA_PESSOA = 240;
 
+/*
+ * Dois arranjos, e isto nao e enfeite.
+ *
+ * Num video de 23s medido em 22/12, as tres ultimas cenas cairam todas
+ * no assunto e desenharam exatamente a mesma coisa — painel em cima,
+ * boneco embaixo — trocando so o pictograma. Tres miniaturas iguais na
+ * folha de contato. Com dois arranjos escolhidos pela frase, cenas
+ * seguidas quase sempre saem diferentes.
+ *
+ * 0: painel em cima, pessoa embaixo, tudo centrado.
+ * 1: painel menor a esquerda, na altura do peito, e a pessoa a direita.
+ */
 const assunto: Motivo = {
   id: "assunto",
 
-  marcacao: (p, { icone }) => {
+  marcacao: (p, { icone, variante }) => {
     if (!icone) return "";
 
+    const lado = (variante ?? 0) % 2;
     const meio = MOTIVO_LARGURA / 2;
-    const pessoa = boneco(`${p}pessoa`, meio, CHAO, ALTURA_PESSOA, true);
+    const ondePessoa = lado === 0 ? meio : meio + 150;
+    const pessoa = boneco(`${p}pessoa`, ondePessoa, CHAO, ALTURA_PESSOA, true);
     /* Aceso tambem no reflexo: reflexo tem a cor do que reflete, e quem
        o apaga e a mascara, nao a cor. */
-    const espelho = boneco(`${p}espelho`, meio, CHAO, ALTURA_PESSOA, true);
+    const espelho = boneco(`${p}espelho`, ondePessoa, CHAO, ALTURA_PESSOA, true);
+
+    const larguraPainel = lado === 0 ? PAINEL_LARGURA : 290;
+    const deslocX = lado === 0 ? 0 : -168;
+    const ladoIcone = lado === 0 ? LADO_ICONE_NO_PAINEL : 140;
+    const centroPainel = meio + deslocX;
 
     return `${chaoComReflexo(`${p}reflexo`, espelho)}
           ${painel(
             `${p}painel`,
             desenharIcone(
               icone,
-              meio - LADO_ICONE_NO_PAINEL / 2,
-              PAINEL_ALTURA / 2 - LADO_ICONE_NO_PAINEL / 2,
-              LADO_ICONE_NO_PAINEL,
+              centroPainel - ladoIcone / 2,
+              PAINEL_ALTURA / 2 - ladoIcone / 2,
+              ladoIcone,
             ),
+            deslocX,
+            larguraPainel,
           )}
           ${pessoa}`;
   },
 
-  tweens: (p, inicio, duracao, { icone }) => {
+  tweens: (p, inicio, duracao, { icone, variante }) => {
     if (!icone) return "";
 
+    /* No arranjo 1 o painel esta na altura do peito, nao em cima: ele
+       entra de lado, nao de baixo, senao atravessa a pessoa. */
+    const entradaPainel = (variante ?? 0) % 2 === 0 ? "y: 22" : "x: -26";
+
     return [
-      `  tl.fromTo("#${p}painel", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.42, ease: "power2.out", immediateRender: false }, ${(
+      `  tl.fromTo("#${p}painel", { opacity: 0, ${entradaPainel} }, { opacity: 1, y: 0, x: 0, duration: 0.42, ease: "power2.out", immediateRender: false }, ${(
         inicio + 0.08
       ).toFixed(3)});`,
       desenharTraco(`#${p}painel`, inicio + 0.3, duracao),
@@ -1339,26 +1369,160 @@ const assunto: Motivo = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Repouso — nenhum argumento e nenhum assunto reconhecidos            */
+/* Foco — a pessoa acesa, quando a frase nao entrega forma nem assunto */
 /* ------------------------------------------------------------------ */
 
 /*
- * Repouso não desenha nada, e isso é a regra do formato, não uma falta.
+ * Este motivo existe por causa de uma medicao, nao de um gosto.
  *
- * Antes ele desenhava uma forma de onda animada. Ficava bonito e não
- * dizia nada: uma forma de onda em "a boa notícia" é exatamente o enfeite
- * aleatório que este banco existe para evitar. Quando nem a forma da
- * afirmação nem o assunto são reconhecidos, a resposta honesta é não
- * ilustrar — a cena fica só com o texto, que cresce para ocupar a faixa
- * (ver `corpoDaFrase` em composicao.ts).
+ * Antes dele, a cena sem forma e sem assunto caia num `repouso` que nao
+ * desenhava nada — e, como a composicao HERDA o desenho da cena
+ * anterior quando a atual nao desenha, o efeito real nao era "so texto":
+ * era o desenho anterior ficar parado na tela. Num video de 23s medido
+ * em 22/12, duas frases seguidas cairam em repouso e a mesma lista de
+ * tres barras segurou 14 dos 23 segundos. Sete das onze miniaturas da
+ * folha de contato eram a mesma figura.
  *
- * Se muitas cenas caírem aqui, o conserto é ensinar um motivo novo ou
- * acrescentar termos em icones.ts, não devolver o enfeite.
+ * A resposta nao e ilustrar a esmo. E que toda frase de um video sobre
+ * alguem tem um assunto garantido: a propria pessoa. O foco acende ela.
+ * E o que a referencia faz quando a narracao e uma afirmacao geral —
+ * ninguem troca de desenho ali, eles iluminam quem ja esta em cena.
+ *
+ * Dois arranjos, pelo mesmo motivo do assunto: duas frases seguidas sem
+ * forma nao podem desenhar a mesma coisa.
  */
-const repouso: Motivo = {
-  id: "repouso",
-  marcacao: () => "",
-  tweens: () => "",
+
+const ALTURA_EM_FOCO = 330;
+const FOCO_CENTRO_Y = 300;
+const RAIOS = 11;
+const RAIO_DE_DENTRO = 140;
+const RAIO_DE_FORA = 195;
+
+/** Ponto no circulo do halo, em coordenadas do viewBox. */
+function noCirculo(graus: number, raio: number): [number, number] {
+  const rad = (graus * Math.PI) / 180;
+  return [MOTIVO_LARGURA / 2 + Math.cos(rad) * raio, FOCO_CENTRO_Y + Math.sin(rad) * raio];
+}
+
+/**
+ * O halo de raios.
+ *
+ * O <circle> invisivel no comeco do grupo nao e sobra: sem ele a bbox do
+ * grupo depende de onde os raios calharam de cair, e o `rotation` do
+ * GSAP com `transformOrigin: "50% 50%"` giraria em volta de um centro
+ * que nao e o do halo. Com ele a bbox e simetrica em (330, 300), medido.
+ */
+function halo(id: string): string {
+  const riscos: string[] = [];
+
+  for (let i = 0; i < RAIOS; i += 1) {
+    const graus = (360 / RAIOS) * i - 90;
+    const [x1, y1] = noCirculo(graus, RAIO_DE_DENTRO);
+    const [x2, y2] = noCirculo(graus, RAIO_DE_FORA);
+    riscos.push(
+      `<path id="${id}r${i}" class="traco" d="M${n(x1)} ${n(y1)} L${n(x2)} ${n(
+        y2,
+      )}" stroke-dasharray="${COMPRIMENTO}" stroke-dashoffset="${COMPRIMENTO}" />`,
+    );
+  }
+
+  return `<g id="${id}" opacity="0" style="stroke:${DESTAQUE};fill:none" stroke-width="7" stroke-linecap="round">
+            <circle cx="${n(MOTIVO_LARGURA / 2)}" cy="${n(
+              FOCO_CENTRO_Y,
+            )}" r="${n(RAIO_DE_FORA)}" fill="none" stroke="none" />
+            ${riscos.join("\n            ")}
+          </g>`;
+}
+
+/** Um arco do halo em anel, de `de` ate `ate` graus. */
+function arco(id: string, raio: number, de: number, ate: number): string {
+  const [x1, y1] = noCirculo(de, raio);
+  const [x2, y2] = noCirculo(ate, raio);
+
+  return `<path id="${id}" class="traco" d="M${n(x1)} ${n(y1)} A${n(raio)} ${n(
+    raio,
+  )} 0 0 1 ${n(x2)} ${n(y2)}" stroke-dasharray="${COMPRIMENTO}" stroke-dashoffset="${COMPRIMENTO}" />`;
+}
+
+const ANEIS = 3;
+
+const foco: Motivo = {
+  id: "foco",
+
+  marcacao: (p, { variante }) => {
+    const arranjo = (variante ?? 0) % 2;
+    const meio = MOTIVO_LARGURA / 2;
+    const pessoa = boneco(`${p}pessoa`, meio, CHAO, ALTURA_EM_FOCO, true);
+    const espelho = boneco(`${p}espelho`, meio, CHAO, ALTURA_EM_FOCO, true);
+
+    if (arranjo === 0) {
+      return `${chaoComReflexo(`${p}reflexo`, espelho)}
+          ${halo(`${p}halo`)}
+          ${pessoa}`;
+    }
+
+    /* Anéis: tres arcos abertos por cima, que sobem em sequencia. Eles
+       param em -24 e -156 graus para nao chegarem perto do chao. */
+    const arcos: string[] = [];
+    for (let i = 0; i < ANEIS; i += 1) {
+      arcos.push(arco(`${p}a${i}`, RAIO_DE_DENTRO + i * 38, -156, -24));
+    }
+
+    return `${chaoComReflexo(`${p}reflexo`, espelho)}
+          <g id="${p}halo" opacity="0" style="stroke:${DESTAQUE};fill:none" stroke-width="7" stroke-linecap="round">
+            ${arcos.join("\n            ")}
+          </g>
+          ${pessoa}`;
+  },
+
+  tweens: (p, inicio, duracao, { variante }) => {
+    const arranjo = (variante ?? 0) % 2;
+    const linhas: string[] = [
+      `  tl.fromTo("#${p}pessoa", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.44, ease: "back.out(1.4)", immediateRender: false }, ${(
+        inicio + 0.06
+      ).toFixed(3)});`,
+      `  tl.fromTo("#${p}reflexo", { opacity: 0 }, { opacity: 0.3, duration: 0.4, ease: "none", immediateRender: false }, ${(
+        inicio + 0.2
+      ).toFixed(3)});`,
+      `  tl.fromTo("#${p}halo", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none", immediateRender: false }, ${(
+        inicio + 0.26
+      ).toFixed(3)});`,
+      desenharTraco(`#${p}halo`, inicio + 0.3, duracao),
+    ];
+
+    if (arranjo === 0) {
+      /*
+       * O halo gira um passo de raio ao longo da cena inteira: 32 graus
+       * em cinco segundos. E UM tween com ease "none", nao um laco — o
+       * render busca quadro a quadro e precisa de estado definido em
+       * cada instante. Mais rapido que isto vira roda de carregamento.
+       */
+      linhas.push(
+        `  tl.fromTo("#${p}halo", { rotation: 0 }, { rotation: ${(360 / RAIOS).toFixed(
+          2,
+        )}, duration: ${duracao.toFixed(
+          3,
+        )}, ease: "none", transformOrigin: "50% 50%", immediateRender: false }, ${inicio.toFixed(
+          3,
+        )});`,
+      );
+      return linhas.join("\n");
+    }
+
+    /* Os aneis sobem em sequencia, uma vez cada, dentro da cena. */
+    const sobra = Math.max(0.6, duracao - 1.2);
+    for (let i = 0; i < ANEIS; i += 1) {
+      linhas.push(
+        `  tl.fromTo("#${p}a${i}", { y: 10 }, { y: -16, duration: ${(sobra / ANEIS).toFixed(
+          3,
+        )}, ease: "sine.inOut", immediateRender: false }, ${(
+          inicio + 0.6 + (sobra / ANEIS) * i
+        ).toFixed(3)});`,
+      );
+    }
+
+    return linhas.join("\n");
+  },
 };
 
 /*
@@ -1388,7 +1552,7 @@ const MOTIVOS: Record<string, Motivo> = {
   comparacao,
   lista,
   assunto,
-  repouso,
+  foco,
 };
 
 /** Abaixo disto o radical casa só com a palavra inteira ("sol", não "soltar"). */
@@ -1645,6 +1809,20 @@ function itensDaLista(bruto: string, texto: string): string[] | null {
 export type MotivoDaCena = { motivo: Motivo; dados: DadosMotivo };
 
 /**
+ * Qual arranjo esta frase usa, para os motivos que tem mais de um.
+ *
+ * Hash da frase, nao um contador global: o desenho precisa ser funcao
+ * pura da entrada, senao a mesma frase sai diferente a cada geracao e
+ * nao da para conferir nada. djb2, que e curto e espalha bem o
+ * suficiente para escolher entre dois.
+ */
+function variante(texto: string): number {
+  let h = 5381;
+  for (let i = 0; i < texto.length; i += 1) h = ((h << 5) + h + texto.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+/**
  * Escolhe o motivo pela forma da afirmação. A ordem importa: o mais
  * específico ganha, porque uma frase pode disparar vários (uma proporção
  * quase sempre tem número, e número também cheira a linha de tempo).
@@ -1683,6 +1861,7 @@ export function motivoDaCena(cena: Cena): MotivoDaCena {
 
   if (PALAVRAS.alerta.test(texto)) return { motivo: alerta, dados: { icone } };
 
+
   /*
    * A lista vem depois do alerta e ANTES do assunto: um aviso continua
    * sendo aviso mesmo que enumere, mas uma enumeração de verdade diz
@@ -1691,9 +1870,15 @@ export function motivoDaCena(cena: Cena): MotivoDaCena {
   const itens = itensDaLista(bruto, texto);
   if (itens) return { motivo: lista, dados: { rotulos: itens } };
 
-  if (icone) return { motivo: assunto, dados: { icone } };
+  if (icone) return { motivo: assunto, dados: { icone, variante: variante(texto) } };
 
-  return { motivo: repouso, dados: {} };
+  /*
+   * Nenhuma forma, nenhum assunto — e mesmo assim a cena desenha. Ver o
+   * comentario do `foco`: o que havia aqui antes era um `repouso` que
+   * nao desenhava nada, e o efeito real disso era o desenho da cena
+   * ANTERIOR ficar parado na tela, nao a cena ficar so com texto.
+   */
+  return { motivo: foco, dados: { variante: variante(texto) } };
 }
 
 export { MOTIVOS };
