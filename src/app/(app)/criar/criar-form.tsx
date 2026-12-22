@@ -23,6 +23,7 @@ import { Alert, Button, Card } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import {
   SCRIPT_MAX_LENGTH,
+  SCRIPT_SEGUNDOS,
   SCRIPT_STRUCTURES,
   buildScript,
   estimateSeconds,
@@ -377,7 +378,10 @@ export function CriarForm({
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-base font-bold tracking-tight text-ink">3. Roteiro</h2>
-            <p className="mt-1 text-sm text-muted">Máximo de {SCRIPT_MAX_LENGTH} caracteres (~25s).</p>
+            <p className="mt-1 text-sm text-muted">
+              O melhor fica entre {SCRIPT_SEGUNDOS.min} e {SCRIPT_SEGUNDOS.max} segundos. Máximo de{" "}
+              {SCRIPT_MAX_LENGTH} caracteres.
+            </p>
           </div>
           <div className="flex items-center gap-2 text-xs font-semibold">
             <span className={remaining < 0 ? "text-red-600" : "text-muted"}>
@@ -387,7 +391,13 @@ export function CriarForm({
               <span
                 className={cn(
                   "rounded-full px-2 py-0.5",
-                  seconds > 30 ? "bg-warn-soft text-amber-800" : "bg-brand-soft text-brand-strong",
+                  /* Amarelo so PASSANDO da faixa. Antes era `> 30`, de
+                     quando o roteiro inteiro mirava 25s: com as
+                     estruturas de 30 a 45s todo roteiro gerado nascia
+                     com aviso, que e o mesmo que aviso nenhum. */
+                  seconds > SCRIPT_SEGUNDOS.max
+                    ? "bg-warn-soft text-amber-800"
+                    : "bg-brand-soft text-brand-strong",
                 )}
               >
                 ~{seconds}s falados
