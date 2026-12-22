@@ -506,6 +506,17 @@ function corpoDaLegenda(palavras: Palavra[]): number {
  *    viram UM trecho. Redesenhar o mesmo icone pisca, e piscar le como
  *    defeito.
  */
+/*
+ * Quanto tempo um mesmo desenho pode ficar no ar sem ser reencenado.
+ *
+ * 5,2s sai da medicao das referencias: nelas o desenho muda de estado a
+ * cada 4 a 6 segundos. Abaixo de 4 a troca come a frase; acima de 6 o
+ * quadro volta a parecer parado.
+ */
+const PERMANENCIA_MAX = 5.2;
+/** O quanto o trecho novo entra por cima do velho, para nao piscar. */
+const SOBREPOSICAO_DO_TRECHO = 0.5;
+
 type TrechoDoMotivo = { escolha: MotivoDaCena; inicio: number; fim: number };
 
 function trechosDoMotivo(cenas: Cena[]): {
@@ -520,9 +531,31 @@ function trechosDoMotivo(cenas: Cena[]): {
     const propria = motivoDaCena(cena);
     const atual = trechos[trechos.length - 1];
     const desenha = propria.motivo.id !== "repouso";
+    const novo = desenha && (!atual || chave(atual.escolha) !== chave(propria));
 
-    if (desenha && (!atual || chave(atual.escolha) !== chave(propria))) {
+    if (novo) {
       trechos.push({ escolha: propria, inicio: cena.inicio, fim: cena.fim });
+    } else if (atual && cena.fim - atual.inicio > PERMANENCIA_MAX) {
+      /*
+       * Teto de permanencia.
+       *
+       * Antes de 22/12 a heranca esticava o trecho sem limite nenhum, e
+       * um video gerado mostrou no que isso da: a mesma lista de tres
+       * barras ficou 16 dos 26 segundos na tela. Cena sem gatilho herda
+       * o desenho anterior, e cinco cenas seguidas sem gatilho herdavam
+       * todas.
+       *
+       * O trecho agora e REENCENADO: fecha onde estava e abre outro,
+       * igual, um pouco antes — a sobreposicao faz os dois desenhos se
+       * cruzarem em vez de piscar, e como a face do look alterna por
+       * trecho (veja `faces` abaixo), a cor da cena vira junto. Mesmo
+       * desenho, outra encenacao.
+       */
+      trechos.push({
+        escolha: atual.escolha,
+        inicio: Math.max(atual.inicio + 0.6, cena.inicio - SOBREPOSICAO_DO_TRECHO),
+        fim: cena.fim,
+      });
     } else if (atual) {
       atual.fim = cena.fim;
     } else {
