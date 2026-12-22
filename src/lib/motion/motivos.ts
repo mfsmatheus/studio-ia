@@ -292,17 +292,7 @@ const proporcao: Motivo = {
       ).toFixed(3)});`;
     })
       .join("\n")
-      .concat(
-        // So a gente ACESA respira. As apagadas sao o resto do dado: se
-        // mexessem junto, o contraste que conta a proporcao sumia.
-        "\n",
-        sustento(
-          Array.from({ length: parte }, (_, i) => `${p}b${i}`),
-          inicio,
-          duracao,
-          { altura: Math.max(9, altura * 0.07) },
-        ),
-      );
+;
   },
 };
 
@@ -708,15 +698,7 @@ const barras: Motivo = {
       ).toFixed(3)});`;
     })
       .join("\n")
-      .concat(
-        "\n",
-        sustento(
-          Array.from({ length: quantas }, (_, i) => `${p}r${i}`),
-          inicio,
-          duracao,
-          { escalona: 0.1, brilho: { de: 1, para: 0.62 } },
-        ),
-      );
+;
   },
 };
 
@@ -776,15 +758,6 @@ const etapas: Motivo = {
         ).toFixed(3)});`,
       );
     }
-
-    linhas.push(
-      sustento(
-        Array.from({ length: quantas }, (_, i) => `${p}c${i}`),
-        inicio,
-        duracao,
-        { escalona: 0.12, brilho: { de: 1, para: 0.55 } },
-      ),
-    );
 
     return linhas.filter(Boolean).join("\n");
   },
@@ -1060,9 +1033,6 @@ const comparacao: Motivo = {
             inicio + 0.5
           ).toFixed(3)});`
         : "",
-      // So o lado DESTACADO respira: ele e a resposta da frase, e o outro
-      // e o que se quer deixar para tras.
-      sustento([`${p}dir`, `${p}dirrot`], inicio, duracao, { atraso: 1.3, escalona: 0 }),
     ]
       .filter(Boolean)
       .join("\n"),
@@ -1165,21 +1135,7 @@ const lista: Motivo = {
           ).toFixed(3)});`,
       )
       .join("\n")
-      .concat(
-        /*
-         * Esta e a cena que mais precisa disto. Num video de 26s a mesma
-         * lista de tres barras ficou 16 segundos na tela sem mudar um
-         * pixel, porque cena sem gatilho herda o desenho anterior. Agora
-         * ela reacende de cima para baixo enquanto estiver no ar.
-         */
-        "\n",
-        sustento(
-          itens.map((_item, i) => `${p}item${i}`),
-          inicio,
-          duracao,
-          { atraso: 1.2, escalona: 0.14 },
-        ),
-      );
+;
   },
 };
 
@@ -1378,13 +1334,6 @@ const assunto: Motivo = {
       `  tl.fromTo("#${p}reflexo", { opacity: 0 }, { opacity: 0.3, duration: 0.4, ease: "none", immediateRender: false }, ${(
         inicio + 0.34
       ).toFixed(3)});`,
-      sustento([`${p}painel`, `${p}pessoa`], inicio, duracao, { escalona: 0.16 }),
-      /*
-       * O reflexo desce quando a pessoa sobe. Com a mesma altura dos dois
-       * o espelho acompanhava para o mesmo lado, que e justamente o que
-       * espelho nenhum faz.
-       */
-      sustento([`${p}reflexo`], inicio, duracao, { altura: -12, atraso: 1.16 }),
     ].join("\n");
   },
 };
@@ -1412,91 +1361,19 @@ const repouso: Motivo = {
   tweens: () => "",
 };
 
-/* ------------------------------------------------------------------ */
-/* Sustento — o que o desenho faz depois de entrar                     */
-/* ------------------------------------------------------------------ */
-
 /*
- * Ate 22/12 todo motivo era: entra em 0,4s e congela. Medindo a energia
- * de movimento (diferenca entre quadros consecutivos, so na area do
- * desenho, media por segundo) num video gerado de 26s, 20 desses
- * segundos ficavam abaixo de 0,5 — e os 0,2 que sobravam eram a poeira
- * do fundo. As referencias do Instagram ficam entre 0,79 e 2,13.
+ * Houve aqui um `sustento()`: batidas agendadas que faziam cada peca
+ * subir 12 pontos e voltar, de 2,7 em 2,7 segundos. Ele saiu em 22/12,
+ * trocado pelo `hw-boil` do registry do HyperFrames, que mora em
+ * `composicao.ts` e e aplicado ao SVG do trecho inteiro.
  *
- * A regra que impede a solucao obvia esta no `alerta`: repeticao
- * infinita e proibida, porque o render busca quadro a quadro e uma
- * animacao sem fim nao tem estado definido em cada instante. O proprio
- * `alerta` mostra a saida — contar BATIDAS a partir da duracao do
- * trecho e emitir uma tween explicita para cada uma. E isso,
- * generalizado.
- *
- * O movimento e translacao pura, de proposito: escala e rotacao em SVG
- * ja custaram tres depuracoes neste arquivo por causa da origem de
- * transform (veja o comentario do mostrador).
+ * O porque esta medido num render de teste (projeto `vocabulario/`):
+ * barra parada 0,000 de energia de movimento, a mesma barra com boil
+ * 3,704. E o boil le o tempo absoluto da timeline, nao o inicio do
+ * trecho, entao dois trechos cruzados caem na mesma pose — o que acaba
+ * com o texto duplicado que o `sustento()` produzia em toda
+ * reencenacao.
  */
-function sustento(
-  ids: string[],
-  inicio: number,
-  duracao: number,
-  opcoes: {
-    atraso?: number;
-    intervalo?: number;
-    altura?: number;
-    escalona?: number;
-    /*
-     * Para o que nao pode sair do lugar: a barra tem a base no chao e o
-     * circulo da etapa mora em cima de um trilho — levantar qualquer um
-     * dos dois descola o desenho de onde ele se apoia. Esses respiram em
-     * BRILHO, nao em altura.
-     */
-    brilho?: { de: number; para: number };
-  } = {},
-): string {
-  const atraso = opcoes.atraso ?? 1;
-  const intervalo = opcoes.intervalo ?? 2.7;
-  const altura = opcoes.altura ?? 12;
-  const escalona = opcoes.escalona ?? 0.11;
-  const brilho = opcoes.brilho;
-  if (ids.length === 0 || duracao <= atraso + 1) return "";
-
-  const linhas: string[] = [];
-  // Teto de 40 batidas: um trecho nunca chega perto disso, e sem ele um
-  // valor estranho de duracao viraria um laco infinito no build.
-  for (let b = 0; b < 40; b += 1) {
-    const quando = inicio + atraso + b * intervalo;
-    const fimDaBatida = quando + escalona * (ids.length - 1) + 0.64;
-    if (fimDaBatida > inicio + duracao) break;
-
-    ids.forEach((id, i) => {
-      const t = quando + i * escalona;
-      if (brilho) {
-        linhas.push(
-          `  tl.to("#${id}", { opacity: ${n(brilho.para)}, duration: 0.26, ease: "power2.out" }, ${t.toFixed(
-            3,
-          )});`,
-        );
-        linhas.push(
-          `  tl.to("#${id}", { opacity: ${n(brilho.de)}, duration: 0.38, ease: "power2.inOut" }, ${(
-            t + 0.26
-          ).toFixed(3)});`,
-        );
-        return;
-      }
-      linhas.push(
-        `  tl.to("#${id}", { y: ${n(-altura)}, duration: 0.26, ease: "power2.out" }, ${t.toFixed(
-          3,
-        )});`,
-      );
-      linhas.push(
-        `  tl.to("#${id}", { y: 0, duration: 0.38, ease: "back.out(2)" }, ${(t + 0.26).toFixed(
-          3,
-        )});`,
-      );
-    });
-  }
-
-  return linhas.join("\n");
-}
 
 /* ------------------------------------------------------------------ */
 /* Reconhecimento                                                      */

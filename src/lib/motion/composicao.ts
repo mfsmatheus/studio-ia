@@ -577,19 +577,37 @@ function marcacaoDoMotivo(trecho: TrechoDoMotivo, indice: number): string {
         data-duration="${(trecho.fim - trecho.inicio).toFixed(3)}"
         data-track-kind="graphics"
       >
-        <svg class="cena-motivo" viewBox="0 0 ${MOTIVO_LARGURA} ${MOTIVO_ALTURA}" fill="none">
+        <svg id="m${indice}tela" class="cena-motivo" viewBox="0 0 ${MOTIVO_LARGURA} ${MOTIVO_ALTURA}" fill="none">
           ${trecho.escolha.motivo.marcacao(`m${indice}`, trecho.escolha.dados)}
         </svg>
       </div>`;
 }
 
 function tweensDoMotivo(trecho: TrechoDoMotivo, indice: number): string {
-  return trecho.escolha.motivo.tweens(
+  /*
+   * O boil vai no SVG do trecho, nao nas pecas dentro dele. Duas razoes:
+   * o svg nao tem tween nenhum seu, entao nao briga com entrada alguma
+   * (a fonte avisa que o boil toma conta de x/y/rotation do alvo); e,
+   * e o seed e o MESMO para todos os trechos, de proposito. Cada trecho
+   * registra o seu com um alvo so, entao o indice da peca e sempre 0;
+   * com o seed igual, dois trechos do mesmo desenho que se cruzam numa
+   * reencenacao caem na MESMA pose, e o cruzamento para de duplicar o
+   * texto. Seed por trecho (a primeira versao disto) traz o fantasma de
+   * volta. Trechos vizinhos tremem em uniformidade, mas sao desenhos
+   * diferentes: ninguem ve.
+   *
+   * Em elemento HTML (e o <svg> e um) a origem de transform ja e o
+   * centro, mas ela vai declarada mesmo assim: neste projeto origem
+   * implicita em rotacao ja custou tres depuracoes.
+   */
+  const boil = `  hwBoil(tl, "#m${indice}tela", { amp: 1.6, rot: 0.4, frameDrop: 3, seed: 7 });`;
+
+  return `${boil}\n${trecho.escolha.motivo.tweens(
     `m${indice}`,
     trecho.inicio,
     trecho.fim - trecho.inicio,
     trecho.escolha.dados,
-  );
+  )}`;
 }
 
 function marcacaoDaCena(
@@ -1402,6 +1420,66 @@ ${marcacao}
     </div>
     <script>
       const tl = gsap.timeline({ paused: true });
+
+      /*
+       * hw-boil — copiado do registry do HyperFrames
+       * (compositions/components/hw-boil.html, via hyperframes add hw-boil).
+       *
+       * NADA de crase neste comentario: ele mora dentro de um template
+       * literal, e crase aqui FECHA a string. Ja aconteceu antes.
+       *
+       * O tremido de desenho a mao: a cada 3 quadros a peca ganha outra
+       * pose, tirada de um hash semeado do tempo da timeline. Nao e
+       * aleatorio e nao e laco infinito — e funcao PURA do tempo, entao
+       * tem estado definido em cada instante, que e o que o render exige.
+       *
+       * Isto substituiu um sustento() meu, de batidas agendadas. A troca
+       * foi medida: num render de teste a barra parada dava 0,000 de
+       * energia de movimento e a mesma barra com boil dava 3,704, com
+       * amplitude 5. Aqui vai 1,6, o preset "calm" da fonte.
+       *
+       * De quebra consertou um fantasma. O sustento() contava a partir
+       * do INICIO DO TRECHO, entao quando dois trechos se cruzavam as
+       * duas copias do mesmo desenho ficavam fora de fase e o texto saia
+       * duplicado. O boil le o tempo ABSOLUTO da timeline: as duas
+       * copias caem na mesma pose.
+       */
+      window.hwOnUpdate = function (linha, fn) {
+        if (!linha.__hwRenders) {
+          linha.__hwRenders = [];
+          linha.eventCallback("onUpdate", function () {
+            for (var i = 0; i < linha.__hwRenders.length; i += 1) linha.__hwRenders[i]();
+          });
+        }
+        linha.__hwRenders.push(fn);
+        fn();
+      };
+
+      window.hwHash = function (n, seed) {
+        var x = Math.sin(n * 127.1 + (seed || 1) * 311.7) * 43758.5453;
+        return (x - Math.floor(x)) * 2 - 1;
+      };
+
+      window.hwBoil = function (linha, alvo, opcoes) {
+        opcoes = opcoes || {};
+        var amp = opcoes.amp !== undefined ? opcoes.amp : 1.6;
+        var rot = opcoes.rot !== undefined ? opcoes.rot : 0.5;
+        var fps = opcoes.fps || 30;
+        var drop = opcoes.frameDrop || 3;
+        var seed = opcoes.seed || 1;
+        var els = gsap.utils.toArray(alvo);
+        window.hwOnUpdate(linha, function () {
+          var passo = Math.floor((linha.time() * fps) / drop);
+          for (var i = 0; i < els.length; i += 1) {
+            gsap.set(els[i], {
+              x: window.hwHash(passo * 3 + i * 97, seed) * amp,
+              y: window.hwHash(passo * 3 + 1 + i * 97, seed) * amp,
+              rotation: window.hwHash(passo * 3 + 2 + i * 97, seed) * rot,
+              transformOrigin: "50% 50%",
+            });
+          }
+        });
+      };
 
       /*
        * O fundo respira devagar: sem isso o quadro é uma imagem parada
