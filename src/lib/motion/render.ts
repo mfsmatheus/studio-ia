@@ -217,32 +217,95 @@ async function fimDaFala(arquivo: string, duracao: number): Promise<number | nul
  *    chamada e desenhava o motivo da frase errada;
  *  - as palavras continuavam acendendo na tela com a voz já em silêncio.
  *
- * O conserto é uma regra só: se a última palavra passa do áudio, todos
- * os tempos encolhem na mesma proporção. Encolher tudo, e não só o
- * excesso, mantém o espaçamento relativo entre as palavras — elas
- * acendem um pouco cedo, o que é bem menos visível do que acenderem no
- * vazio.
+ * O PRIMEIRO CONSERTO ENCOLHIA TUDO NA MESMA PROPORÇÃO, E ESTAVA ERRADO.
+ *
+ * Medido no vídeo 27da0b24 (22/12): última palavra em 44,66s, áudio com
+ * 41,08s, encolhimento de 8,7%. A legenda saía junto com a voz no começo
+ * e ia abrindo distância — por volta dos 18s já estava 1,6s na frente, e
+ * aos 30s, 2,6s. No fim a legenda tinha mostrado o roteiro inteiro com a
+ * narração ainda falando.
+ *
+ * O raciocínio que derruba a regra antiga: se o erro da ElevenLabs
+ * fosse parelho ao longo de todo o áudio, encolher tudo acertaria e NÃO
+ * HAVERIA DERIVA. Houve deriva, logo o começo já estava certo e foi o
+ * encolhimento global que o estragou. O erro mora na cauda.
+ *
+ * A REGRA DE AGORA: achar a última palavra que ainda cabe no áudio,
+ * deixar tudo até ela exatamente onde está, e comprimir só o excesso no
+ * espaço que sobra. Quem estava certo não é mexido.
+ *
+ * Duas salvaguardas, porque comprimir cauda tem como dar errado:
+ *
+ *  - se a cauda recomprimida deixar as palavras mais juntas que
+ *    ESPACO_MINIMO, a âncora recua até haver espaço. Sem isso, um
+ *    excesso de oito palavras caindo em meio segundo viraria uma rajada
+ *    piscando de uma vez, que é pior que a deriva.
+ *  - se nem recuando até o início couber, o alinhamento está errado por
+ *    inteiro e não só na cauda. Aí encolher tudo volta a ser o menos
+ *    pior, e o log diz qual dos dois caminhos rodou.
  */
+
+/** A última palavra ainda precisa de um instante para acender. */
+const FOLGA_FINAL = 0.3;
+
+/** Mais juntas que isto, as palavras da cauda viram uma rajada só. */
+const ESPACO_MINIMO = 0.15;
+
 function ajustarAoAudio(palavras: Palavra[], duracao: number, videoId: string): Palavra[] {
   const ultima = palavras.at(-1)?.inicio ?? 0;
-
-  // A folga existe para a última palavra ainda ter o que acender antes
-  // do áudio acabar.
-  const limite = duracao - 0.3;
+  const limite = duracao - FOLGA_FINAL;
 
   if (limite <= 0 || ultima <= limite) return palavras;
 
-  const fator = limite / ultima;
+  /* A âncora começa na última palavra que ainda cabe... */
+  let ancora = -1;
+  for (let i = palavras.length - 1; i >= 0; i -= 1) {
+    if (palavras[i].inicio <= limite) {
+      ancora = i;
+      break;
+    }
+  }
+
+  /* ...e recua enquanto a cauda não tiver espaço para respirar. */
+  while (ancora > 0) {
+    const quantas = palavras.length - 1 - ancora;
+    if (limite - palavras[ancora].inicio >= quantas * ESPACO_MINIMO) break;
+    ancora -= 1;
+  }
+
+  const tempoAncora = ancora >= 0 ? palavras[ancora].inicio : 0;
+  const cauda = ultima - tempoAncora;
+  const espaco = limite - tempoAncora;
+  const quantas = palavras.length - 1 - ancora;
+  const cabe = ancora >= 0 && espaco > 0 && espaco >= quantas * ESPACO_MINIMO;
+
+  if (!cabe) {
+    const fator = limite / ultima;
+    console.warn(
+      `[motion] ${videoId}: alinhamento passa do áudio (última palavra em ${ultima.toFixed(
+        2,
+      )}s, áudio com ${duracao.toFixed(2)}s) e a cauda não cabe — encolhendo TUDO em ${(
+        (1 - fator) * 100
+      ).toFixed(1)}%, a legenda vai derivar`,
+    );
+    return palavras.map((palavra) => ({ ...palavra, inicio: palavra.inicio * fator }));
+  }
+
+  const fator = espaco / cauda;
 
   console.warn(
     `[motion] ${videoId}: alinhamento passa do áudio (última palavra em ${ultima.toFixed(
       2,
-    )}s, áudio com ${duracao.toFixed(2)}s) — encolhendo os tempos em ${(
-      (1 - fator) * 100
-    ).toFixed(1)}%`,
+    )}s, áudio com ${duracao.toFixed(2)}s) — comprimindo as ${quantas} últimas palavras a partir de ${tempoAncora.toFixed(
+      2,
+    )}s; as ${ancora + 1} primeiras ficam onde estão`,
   );
 
-  return palavras.map((palavra) => ({ ...palavra, inicio: palavra.inicio * fator }));
+  return palavras.map((palavra, i) =>
+    i <= ancora
+      ? palavra
+      : { ...palavra, inicio: tempoAncora + (palavra.inicio - tempoAncora) * fator },
+  );
 }
 
 /** Monta a pasta do projeto HyperFrames e devolve o caminho do MP4. */
