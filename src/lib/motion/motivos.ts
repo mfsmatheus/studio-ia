@@ -68,19 +68,16 @@ export const MOTIVO_LARGURA = 660;
  */
 export const MOTIVO_TEXTO_BASE = 620;
 /*
- * E até onde texto pode ir para a DIREITA, pela mesma medição: abaixo de
- * y=840 o trilho de botões do TikTok já reclama de um bloco que termina
- * em x=800 do quadro. 780 do quadro são 534 daqui.
- *
- * De novo, só vale para palavra. A caixa do motivo vai até x=960 e os
- * círculos da proporção usam isso inteiro.
+ * Houve aqui um `MOTIVO_TEXTO_DIREITA = 496`, teto para a direita por
+ * causa do trilho de botões do TikTok, que come x>780 do quadro abaixo
+ * de y=840. Saiu em 22/12 sem deixar nada no lugar, e de propósito: o
+ * teto valia para PALAVRA, mas a lista e a comparação o aplicavam à
+ * figura inteira, e as duas põem o texto no alto ou à esquerda, longe
+ * do trilho. O resultado, medido no render, era um quarto do quadro de
+ * fundo. Quem tiver de novo um rótulo descendo abaixo de y=840 do
+ * quadro: o limite é 496 deste viewBox, e a conta está nos comentários
+ * da comparação.
  */
-/*
- * A direita ainda tem teto, por outro motivo: o trilho de botões do
- * TikTok come x>780 do quadro abaixo de y=840. A caixa agora começa em
- * x=60 e escala por 1,4516, então 780 do quadro são 496 daqui.
- */
-export const MOTIVO_TEXTO_DIREITA = 496;
 export const MOTIVO_ALTURA = 620;
 
 /*
@@ -316,8 +313,15 @@ function contagem(rotulo: string): { numero: number; resto: string } | null {
 /** Unidades que um mostrador sabe mostrar. Dia nao cabe num relogio. */
 const UNIDADE_DE_RELOGIO = /\b(segundos?|minutos?|horas?)\b/;
 
-const RELOGIO_CENTRO_Y = 370;
-const RELOGIO_RAIO = 185;
+const RELOGIO_CENTRO_Y = 375;
+/*
+ * 235 desde 22/12, era 185. Medindo o alcance do desenho no quadro, o
+ * mostrador ia de x=271 a x=809 de 1080 — metade da largura, enquanto a
+ * gente da proporcao e as barras da lista vao de 61 a 1019. Num quadro
+ * vertical isso e area vazia dos dois lados. Com 235 o mostrador ocupa
+ * 198..880 e a altura vai de 140 a 610 do viewBox, dentro dos 620.
+ */
+const RELOGIO_RAIO = 235;
 
 /** Quantas horas o rotulo vale, para girar os ponteiros. */
 function emHoras(numero: number, resto: string): number {
@@ -445,12 +449,14 @@ function mostrador(p: string): string {
   const marcas = Array.from({ length: 12 }, (_, i) => {
     const ang = (i * Math.PI) / 6;
     const quarto = i % 3 === 0;
-    const de = RELOGIO_RAIO - (quarto ? 46 : 30);
-    const ate = RELOGIO_RAIO - 14;
+    // Proporcionais ao raio: com recuos fixos, crescer o mostrador deixava
+    // as marcas curtas demais para o aro.
+    const de = RELOGIO_RAIO * (quarto ? 0.75 : 0.835);
+    const ate = RELOGIO_RAIO * 0.925;
     return `<path d="M${n(Math.sin(ang) * de)} ${n(-Math.cos(ang) * de)} L${n(
       Math.sin(ang) * ate,
     )} ${n(-Math.cos(ang) * ate)}" style="stroke:${CLARO};fill:none" stroke-width="${
-      quarto ? 9 : 5
+      quarto ? 11 : 6
     }" stroke-linecap="round" opacity="${quarto ? 0.5 : 0.28}" />`;
   }).join("\n              ");
 
@@ -474,9 +480,9 @@ function mostrador(p: string): string {
                 RELOGIO_RAIO,
               )}" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.05" stroke-width="7" stroke-opacity="0.55" />
               ${marcas}
-              ${ponteiro(`${p}hora`, RELOGIO_RAIO * 0.52, 15)}
-              ${ponteiro(`${p}minuto`, RELOGIO_RAIO * 0.82, 10)}
-              <circle cx="0" cy="0" r="13" style="fill:${DESTAQUE}" />
+              ${ponteiro(`${p}hora`, RELOGIO_RAIO * 0.52, 19)}
+              ${ponteiro(`${p}minuto`, RELOGIO_RAIO * 0.82, 13)}
+              <circle cx="0" cy="0" r="17" style="fill:${DESTAQUE}" />
             </g>
           </g>`;
 }
@@ -908,15 +914,26 @@ const comparacao: Motivo = {
 
   marcacao: (p, dados) => {
     /*
-     * O par de caixas ocupa só até onde o rótulo pode ir (534 do viewBox,
-     * 780 do quadro), não a largura toda. Com as caixas abertas até 660,
-     * o rótulo da direita ficava centrado em x=768 e metade dele caía
-     * debaixo dos botões do TikTok. Aqui o motivo é o rótulo: encolher a
-     * figura 160px para que a palavra se leia é a troca certa, e os
-     * 160px perdidos são justamente a faixa que o app cobre.
+     * As caixas usam a largura INTEIRA. Até 22/12 paravam em 496 para
+     * manter o rótulo da direita fora do trilho de botões do TikTok, e
+     * medindo o render ficou claro que essa troca estava errada por dois
+     * motivos.
+     *
+     * O primeiro é geométrico: o trilho come x>780 do quadro **abaixo de
+     * y=840**, e o rótulo mora no ALTO do cartão — em y=434..492 do
+     * quadro, 350 pontos acima da faixa que o app cobre. O cap protegia
+     * de um trilho que não chega onde o texto está. O que descia até lá
+     * era só a forma do cartão, como já acontece com a gente da proporção.
+     *
+     * O segundo foi medido no vídeo gerado: o pixel mais claro da faixa
+     * direita (290px) era 143 de 255, contra 232 no resto. Um quarto do
+     * quadro era fundo. Área vazia não se justifica por "o app cobre".
+     *
+     * De quebra isso conserta um estouro: com 220 de largura, "Automatize
+     * a" a 36px encostava nas duas bordas do cartão.
      */
-    const largura = (MOTIVO_TEXTO_DIREITA - 56) / 2;
-    const altura = MOTIVO_ALTURA * 0.62;
+    const largura = (MOTIVO_LARGURA - 56) / 2;
+    const altura = MOTIVO_ALTURA * 0.78;
     const y = (MOTIVO_ALTURA - altura) / 2;
 
     /*
@@ -928,7 +945,14 @@ const comparacao: Motivo = {
      */
     const rotular = (rotulo: string | undefined, centro: number, cor: string, id: string) => {
       if (!rotulo) return "";
-      const linhas = emDuasLinhas(rotulo, 12);
+      const linhas = emDuasLinhas(rotulo, 14);
+      /*
+       * O corpo cede antes da borda. A 36px cada caractere come uns 19
+       * pontos, entao 14 deles sao 266 num cartao de 302 — passa raspando.
+       * Acima disso encolhe em vez de estourar.
+       */
+      const maior = linhas.reduce((m, linha) => Math.max(m, linha.length), 0);
+      const corpoRotulo = maior > 13 ? 30 : maior > 11 ? 34 : 38;
 
       /*
        * O rótulo fica no ALTO da caixa, não no meio dela. Centralizado, a
@@ -937,11 +961,13 @@ const comparacao: Motivo = {
        * inteiro continua sendo a massa que preenche o quadro embaixo.
        */
       return `<text id="${id}" x="${n(centro)}" text-anchor="middle"
-            style="fill:${cor}" font-size="36" font-weight="700"
+            style="fill:${cor}" font-size="${n(corpoRotulo)}" font-weight="700"
             dominant-baseline="middle" opacity="0">${linhas
               .map(
                 (linha, i) =>
-                  `<tspan x="${n(centro)}" y="${n(y + 38 + i * 40)}">${seguro(linha)}</tspan>`,
+                  `<tspan x="${n(centro)}" y="${n(
+                    y + corpoRotulo + 8 + i * (corpoRotulo + 6),
+                  )}">${seguro(linha)}</tspan>`,
               )
               .join("")}</text>`;
     };
@@ -1024,21 +1050,39 @@ const lista: Motivo = {
      * defeito que esta cena existe para corrigir. A barra ocupa a
      * largura, e as três empilhadas viram um bloco.
      *
-     * A banda vai de 40 a 176 do viewBox (975 a 1220 do quadro). O texto
-     * para aí por causa da legenda do app; a barra, que é forma, desce
-     * até onde a última linha a leva.
+     * Duas medidas mudaram em 22/12, as duas lendo o render.
+     *
+     * A LARGURA passou de 496 para a inteira, 660, pela mesma razão da
+     * comparação: o trilho do TikTok come x>780 do quadro abaixo de
+     * y=840, e o texto do item mora em x=74 do viewBox, encostado à
+     * esquerda — quem descia até o trilho era só a barra, que é forma. O
+     * pixel mais claro da faixa direita era 98 de 255 contra 224 no
+     * resto: um quarto do quadro era fundo.
+     *
+     * A ALTURA deixou de ser esticada. O passo era
+     * `(608 - 40) / (n - 1)`, ou seja: espalhar os itens dos extremos da
+     * área, com a barra travada em 52. Com três itens isso dava 52 de
+     * barra e 232 de buraco entre uma e outra — três tracinhos boiando
+     * em 568 pontos. Agora a barra ENGORDA até 150 e a pilha inteira é
+     * centrada na área, com folga fixa entre as barras.
      */
-    const topo = 40;
-    const passo = itens.length > 1 ? (MOTIVO_TEXTO_BASE - 12 - topo) / (itens.length - 1) : 0;
+    const margem = 30;
+    const folga = 40;
+    const util = MOTIVO_ALTURA - margem * 2;
+    const alturaBarra = Math.max(
+      72,
+      Math.min(150, (util - folga * (itens.length - 1)) / Math.max(1, itens.length)),
+    );
+    const passo = alturaBarra + folga;
+    const pilha = alturaBarra * itens.length + folga * Math.max(0, itens.length - 1);
+    const topo = (MOTIVO_ALTURA - pilha) / 2 + alturaBarra / 2;
     /*
-     * O corpo sai do PASSO, não da altura da barra. Preso à barra, uma
-     * lista de quatro itens caía para 27px no quadro e o `check` apontava
-     * o piso de tipo (28px, o que um celular lê). Com o piso em 24 do
-     * viewBox a quarta linha sai em 34px.
+     * O corpo sai da altura da barra agora que ela e que manda. O piso de
+     * 26 do viewBox vira 38px no quadro, acima do piso de tipo do `check`
+     * (28px, o que um celular lê).
      */
-    const corpo = Math.max(24, Math.min(42, passo * 0.6));
-    const alturaBarra = Math.min(52, passo - 12);
-    const lado = Math.min(24, alturaBarra * 0.42);
+    const corpo = Math.max(26, Math.min(40, alturaBarra * 0.32));
+    const lado = Math.min(30, alturaBarra * 0.26);
 
     return itens
       .map((item, i) => {
@@ -1046,13 +1090,13 @@ const lista: Motivo = {
 
         return `<g id="${p}item${i}" opacity="0">
             <rect x="0" y="${n(y - alturaBarra / 2)}" width="${n(
-              MOTIVO_TEXTO_DIREITA,
-            )}" height="${n(alturaBarra)}" rx="${n(alturaBarra / 3)}"
+              MOTIVO_LARGURA,
+            )}" height="${n(alturaBarra)}" rx="${n(Math.min(alturaBarra / 3, 40))}"
               style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.14" stroke-width="3" />
             <rect x="${n(lado)}" y="${n(y - lado / 2)}" width="${n(lado)}" height="${n(
               lado,
             )}" rx="${n(lado / 4)}" style="fill:${DESTAQUE}" />
-            <text x="${n(lado * 2 + 26)}" y="${n(y)}" style="fill:${CLARO}" font-size="${n(
+            <text x="${n(lado * 2 + 30)}" y="${n(y)}" style="fill:${CLARO}" font-size="${n(
               corpo,
             )}" font-weight="700"
               dominant-baseline="middle">${seguro(item)}</text>
