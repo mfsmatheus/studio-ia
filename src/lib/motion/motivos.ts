@@ -313,12 +313,197 @@ function contagem(rotulo: string): { numero: number; resto: string } | null {
 /* Linha de tempo — "15 dias", "em 3 meses"                            */
 /* ------------------------------------------------------------------ */
 
+/** Unidades que um mostrador sabe mostrar. Dia nao cabe num relogio. */
+const UNIDADE_DE_RELOGIO = /\b(segundos?|minutos?|horas?)\b/;
+
+const RELOGIO_CENTRO_Y = 370;
+const RELOGIO_RAIO = 185;
+
+/** Quantas horas o rotulo vale, para girar os ponteiros. */
+function emHoras(numero: number, resto: string): number {
+  if (/\bsegundos?\b/.test(resto)) return numero / 3600;
+  if (/\bminutos?\b/.test(resto)) return numero / 60;
+  return numero;
+}
+
+/**
+ * Um contador que sobe sem depender de callback nenhum.
+ *
+ * O contador antigo era um `onUpdate` reescrevendo o texto a cada
+ * quadro, e o comentario dele dizia que o GSAP dispara o callback
+ * tambem quando a linha do tempo e buscada. **Nao dispara.** Medido na
+ * propria composicao:
+ *
+ *   tl.seek(9.4) .......... "0 horas"   <= o contador parado no zero
+ *   tl.seek(9.4, false) ... "12 horas"
+ *   tl.progress(...) ...... "12 horas"
+ *
+ * `seek()` tem `suppressEvents = true` por padrao, e quem busca a linha
+ * do tempo sem passar o segundo argumento nunca ve o numero andar. Como
+ * nao da para garantir daqui como o renderizador busca, a resposta e
+ * nao depender disso: os valores sao DESENHADOS, um `<text>` para cada
+ * degrau, e o que anima e a opacidade — propriedade comum, que todo
+ * seek renderiza.
+ *
+ * Dez degraus e o teto porque "1.569" com um texto por unidade seriam
+ * 1.570 elementos; com dez, o numero sobe de 157 em 157, que a essa
+ * velocidade le igual.
+ */
+function contadorEmPassos(
+  id: string,
+  x: number,
+  y: number,
+  conta: { numero: number; resto: string },
+  tamanho: number,
+  inicio: number,
+  corrida: number,
+): { marcacao: string; tweens: string } {
+  const passos = Math.max(1, Math.min(conta.numero, 10));
+  const valores = Array.from({ length: passos + 1 }, (_, k) =>
+    Math.round((conta.numero * k) / passos),
+  );
+  const quando = (k: number) => inicio + (corrida * k) / passos;
+
+  const marcacao = valores
+    .map(
+      (v, k) =>
+        `<text id="${id}p${k}" x="${n(x)}" y="${n(
+          y,
+        )}" style="fill:${DESTAQUE}" font-size="${n(
+          tamanho,
+        )}" font-weight="800" text-anchor="middle" opacity="0">${v.toLocaleString(
+          "pt-BR",
+        )}${conta.resto}</text>`,
+    )
+    .join("\n          ");
+
+  const tweens = valores
+    .flatMap((_, k) => {
+      const linhas = [
+        `  tl.fromTo("#${id}p${k}", { opacity: 0 }, { opacity: 1, duration: 0.01, ease: "steps(1)", immediateRender: false }, ${quando(
+          k,
+        ).toFixed(3)});`,
+      ];
+      if (k < valores.length - 1) {
+        linhas.push(
+          `  tl.to("#${id}p${k}", { opacity: 0, duration: 0.01, ease: "steps(1)" }, ${quando(
+            k + 1,
+          ).toFixed(3)});`,
+        );
+      }
+      return linhas;
+    })
+    .join("\n");
+
+  return { marcacao, tweens };
+}
+
+/**
+ * Um ponteiro que gira em volta do proprio eixo, sem `svgOrigin`.
+ *
+ * Esta e a terceira vez que a origem de transform morde neste arquivo,
+ * e na terceira ela foi MEDIDA em vez de adivinhada. Rodando o mesmo
+ * `rotation: -25` no ponteiro, lendo a matriz que sai:
+ *
+ *   padrao .................. matrix(...,  49.9, -78.3)
+ *   transformOrigin 0px 0px . matrix(...,  49.9, -78.3)
+ *   svgOrigin "330 370" ..... matrix(..., -125.5, 174.1)
+ *   transformOrigin 50% 50% . matrix(...,    0,     0)   <= rotacao pura
+ *
+ * Ou seja: o padrao do GSAP aqui gira em volta do CANTO da bbox, nao do
+ * centro. Era isso que deslocava o boneco uma altura inteira quando a
+ * entrada dele era `scaleY` (ele escalava a partir do canto de cima), e
+ * e por isso que `svgOrigin` tambem errou la: o ponto e lido no espaco
+ * da raiz, e estes ponteiros moram dentro de um grupo ja transladado.
+ *
+ * Entao: `transformOrigin: "50% 50%"` SEMPRE, explicito, mais um
+ * CIRCULO INVISIVEL centrado no eixo dentro do grupo que gira.
+ * `getBBox` e geometria, nao pintura, entao o circulo entra na conta
+ * sem fill nem stroke e deixa a bbox simetrica — com isso "50% 50%"
+ * cai exatamente no eixo do ponteiro.
+ */
+function ponteiro(id: string, comprimento: number, espessura: number): string {
+  return `<g id="${id}">
+              <circle cx="0" cy="0" r="${n(comprimento)}" fill="none" stroke="none" />
+              <path d="M0 0 V${n(-comprimento)}" style="stroke:${DESTAQUE};fill:none" stroke-width="${n(
+                espessura,
+              )}" stroke-linecap="round" />
+            </g>`;
+}
+
+/**
+ * O mostrador: aro, marcas e dois ponteiros.
+ *
+ * E o desenho que a referencia usa como momento principal — o relogio
+ * de parede andando de 09:00 para 15:27 — e o que estava aqui no lugar
+ * dele era um trilho de 10px de espessura numa faixa de 80 pontos
+ * dentro de uma area de 620. O trilho nao estava errado, estava
+ * pequeno: ele foi desenhado para a area antiga, de 420, e nunca foi
+ * refeito quando ela virou 620.
+ */
+function mostrador(p: string): string {
+  const marcas = Array.from({ length: 12 }, (_, i) => {
+    const ang = (i * Math.PI) / 6;
+    const quarto = i % 3 === 0;
+    const de = RELOGIO_RAIO - (quarto ? 46 : 30);
+    const ate = RELOGIO_RAIO - 14;
+    return `<path d="M${n(Math.sin(ang) * de)} ${n(-Math.cos(ang) * de)} L${n(
+      Math.sin(ang) * ate,
+    )} ${n(-Math.cos(ang) * ate)}" style="stroke:${CLARO};fill:none" stroke-width="${
+      quarto ? 9 : 5
+    }" stroke-linecap="round" opacity="${quarto ? 0.5 : 0.28}" />`;
+  }).join("\n              ");
+
+  /*
+   * O `translate` fica no PAI, e o grupo que o GSAP anima nao tem
+   * transform nenhum seu. Com o translate no proprio elemento animado,
+   * o tween da entrada reescrevia o atributo inteiro e devolvia
+   * `matrix(1,0,0,1,311.5,351.5)` no lugar de `translate(330 370)` — o
+   * mostrador nascia 18,5 pontos fora do lugar e ficava la.
+   *
+   * Mesmo com o translate no pai, a entrada em ESCALA ainda deixava
+   * -18,5 (= -0,1 x 185, o raio): com `scale` o GSAP continuou medindo
+   * a origem pelo canto da bbox, mesmo com `transformOrigin: "50% 50%"`
+   * declarado — ao contrario de `rotation`, que obedece. Entao a
+   * entrada aqui e translacao, como a do boneco e a da legenda. Escala
+   * em SVG, neste arquivo, ja custou tres depuracoes: nao use.
+   */
+  return `<g transform="translate(${n(MOTIVO_LARGURA / 2)} ${n(RELOGIO_CENTRO_Y)})">
+            <g id="${p}mostrador" opacity="0">
+              <circle cx="0" cy="0" r="${n(
+                RELOGIO_RAIO,
+              )}" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.05" stroke-width="7" stroke-opacity="0.55" />
+              ${marcas}
+              ${ponteiro(`${p}hora`, RELOGIO_RAIO * 0.52, 15)}
+              ${ponteiro(`${p}minuto`, RELOGIO_RAIO * 0.82, 10)}
+              <circle cx="0" cy="0" r="13" style="fill:${DESTAQUE}" />
+            </g>
+          </g>`;
+}
+
 const tempo: Motivo = {
   id: "tempo",
 
   marcacao: (p, { rotulos = [] }) => {
-    const y = MOTIVO_ALTURA / 2;
     const rotulo = rotulos[0] ?? "";
+    const conta = contagem(rotulo);
+    const comRelogio = Boolean(conta && UNIDADE_DE_RELOGIO.test(conta.resto));
+
+    /*
+     * Com relogio o rotulo vira MOSTRADOR DIGITAL em cima, numa caixa,
+     * como na referencia: o numero correndo ali e o relogio andando
+     * embaixo dizem a mesma coisa de dois jeitos ao mesmo tempo.
+     */
+    if (comRelogio) {
+      return `<rect x="${n((MOTIVO_LARGURA - 340) / 2)}" y="0" width="340" height="96" rx="26"
+            style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.08" stroke-width="3" stroke-opacity="0.5" opacity="0" id="${p}caixa" />
+          <g id="${p}rot">${
+            contadorEmPassos(`${p}c`, MOTIVO_LARGURA / 2, 66, conta!, 62, 0, 1).marcacao
+          }</g>
+          ${mostrador(p)}`;
+    }
+
+    const y = MOTIVO_ALTURA / 2;
 
     return `<line x1="0" y1="${n(y)}" x2="${n(MOTIVO_LARGURA)}" y2="${n(
       y,
@@ -349,7 +534,46 @@ const tempo: Motivo = {
      * com a bolinha ainda no meio do caminho.
      */
     const corrida = Math.min(duracao * 0.6, 1.8);
-    const linhas = [
+    const conta0 = contagem(rotulos[0] ?? "");
+    const comRelogio = Boolean(conta0 && UNIDADE_DE_RELOGIO.test(conta0.resto));
+
+    const linhas: string[] = comRelogio
+      ? (() => {
+          const horas = emHoras(conta0!.numero, conta0!.resto);
+          /*
+           * O ponteiro dos minutos da uma volta por hora e o das horas
+           * uma volta por doze. Doze voltas em um segundo e meio viram
+           * borrao, e e justamente isso que a referencia faz: o tempo
+           * passando rapido demais e o que a frase esta dizendo. O teto
+           * de doze voltas existe so para "48 horas" nao virar ruido.
+           */
+          const grausMinuto = Math.min(horas * 360, 4320);
+          const grausHora = (horas / 12) * 360;
+
+          return [
+            `  tl.fromTo("#${p}caixa", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.36, ease: "power2.out", immediateRender: false }, ${(
+              inicio + 0.1
+            ).toFixed(3)});`,
+            `  tl.fromTo("#${p}mostrador", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.44, ease: "back.out(1.4)", immediateRender: false }, ${(
+              inicio + 0.16
+            ).toFixed(3)});`,
+            `  tl.fromTo("#${p}minuto", { rotation: 0 }, { rotation: ${n(
+              grausMinuto,
+            )}, duration: ${corrida.toFixed(
+              3,
+            )}, ease: "power1.inOut", transformOrigin: "50% 50%", immediateRender: false }, ${(
+              inicio + 0.3
+            ).toFixed(3)});`,
+            `  tl.fromTo("#${p}hora", { rotation: 0 }, { rotation: ${n(
+              grausHora,
+            )}, duration: ${corrida.toFixed(
+              3,
+            )}, ease: "power1.inOut", transformOrigin: "50% 50%", immediateRender: false }, ${(
+              inicio + 0.3
+            ).toFixed(3)});`,
+          ];
+        })()
+      : [
       // strokeDashoffset, não drawSVG: o DrawSVGPlugin é do clube pago do
       // GSAP e não vem no pacote livre que a composição carrega.
       `  tl.fromTo("#${p}trilho", { strokeDashoffset: ${n(
@@ -362,7 +586,7 @@ const tempo: Motivo = {
       )}, duration: ${corrida.toFixed(3)}, ease: "power1.inOut", immediateRender: false }, ${(
         inicio + 0.2
       ).toFixed(3)});`,
-    ];
+        ];
 
     if (rotulos[0]) {
       linhas.push(
@@ -377,7 +601,11 @@ const tempo: Motivo = {
        * linha do tempo é buscada, que é como o render anda.
        */
       const conta = contagem(rotulos[0]);
-      if (conta) {
+      if (conta && comRelogio) {
+        linhas.push(
+          contadorEmPassos(`${p}c`, 0, 0, conta, 62, inicio + 0.3, corrida).tweens,
+        );
+      } else if (conta) {
         linhas.push(
           `  { const alvo${p} = { v: 0 }; tl.to(alvo${p}, { v: ${conta.numero}, duration: ${corrida.toFixed(
             3,
