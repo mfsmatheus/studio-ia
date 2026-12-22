@@ -33,12 +33,30 @@ type Input = {
 const RPC_ERRORS: Record<string, string> = {
   SEM_CREDITOS: "Você não tem mais créditos desse formato. Faça upgrade do plano para continuar.",
   ROTEIRO_VAZIO: "Escreva o roteiro antes de gerar o vídeo.",
-  ROTEIRO_LONGO: `O roteiro passa de ${SCRIPT_MAX_LENGTH} caracteres.`,
+  /*
+   * Sem numero, de proposito.
+   *
+   * Quem recusa por tamanho e `create_video_job`, no banco, com o limite
+   * DELE. Aqui so se traduz o codigo. Enquanto esta mensagem trazia o
+   * SCRIPT_MAX_LENGTH do app, ela mentia sempre que os dois numeros
+   * divergiam: em 22/12 o app foi para 750, o banco continuou em 400, e
+   * a tela mostrava "passa de 750 caracteres" num roteiro de 623.
+   *
+   * A 0009 faz o banco mandar o numero junto ('ROTEIRO_LONGO:750'), e e
+   * esse que a tela mostra. Este texto e so o caso de o banco ainda
+   * estar na versao antiga, sem o numero — e entao nao da para afirmar
+   * qual e o limite.
+   */
+  ROTEIRO_LONGO: "O roteiro passou do limite que o servidor aceita.",
   TIPO_INVALIDO: "Formato de vídeo inválido.",
   NAO_AUTENTICADO: "Sessão expirada. Entre novamente.",
 };
 
 function translateRpcError(message: string): string {
+  /* 'ROTEIRO_LONGO:750' — o numero e o do BANCO, nao o nosso. */
+  const comLimite = message.match(/ROTEIRO_LONGO:(\d+)/);
+  if (comLimite) return `O roteiro passa de ${comLimite[1]} caracteres.`;
+
   const key = Object.keys(RPC_ERRORS).find((code) => message.includes(code));
   return key ? RPC_ERRORS[key] : `Não foi possível criar o vídeo: ${message}`;
 }

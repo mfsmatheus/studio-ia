@@ -195,8 +195,9 @@ begin
     raise exception 'ROTEIRO_VAZIO';
   end if;
 
-  if char_length(p_script) > 400 then
-    raise exception 'ROTEIRO_LONGO';
+  -- O mesmo numero de SCRIPT_MAX_LENGTH em src/lib/scripts.ts (ver 0009).
+  if char_length(p_script) > 750 then
+    raise exception 'ROTEIRO_LONGO:%', 750;
   end if;
 
   -- O WHERE com `>= v_custo` é o que torna o desconto seguro contra cliques

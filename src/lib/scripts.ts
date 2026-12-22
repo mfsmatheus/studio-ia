@@ -24,6 +24,15 @@
  * duração do vídeo, não uma folga do textarea.
  */
 export const SCRIPT_MAX_LENGTH = 750;
+/*
+ * ATENCAO: este numero esta em DOIS lugares.
+ *
+ * O limite que recusa de verdade e o de `create_video_job`, no banco
+ * (supabase/migrations/0009_roteiro_mais_longo.sql). Mudar so aqui faz o
+ * formulario aceitar um roteiro que o banco vai recusar no clique de
+ * gerar — foi o que aconteceu em 22/12 entre `ede5933` e a 0009. Mudou
+ * aqui, muda la, e roda a migracao no Supabase.
+ */
 
 /**
  * A faixa de duração que um reel deve ter.
