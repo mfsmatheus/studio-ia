@@ -74,7 +74,7 @@ export const SCRIPT_STRUCTURES: ScriptStructure[] = [
   {
     id: "dica",
     label: "Dica Rápida de Autoridade",
-    hint: "Entrega valor em 20s e posiciona você como quem domina o assunto.",
+    hint: "Entrega valor em 40s e posiciona você como quem domina o assunto.",
     build: (topic) =>
       `Uma coisa que quase ninguém faz quando o assunto é ${topicOr(topic)}: ` +
       `resolver a causa antes de atacar o sintoma. ` +

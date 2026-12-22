@@ -408,7 +408,20 @@ export function CriarForm({
 
         <textarea
           value={script}
-          onChange={(event) => setScript(event.target.value.slice(0, SCRIPT_MAX_LENGTH))}
+          onChange={(event) => {
+            setScript(event.target.value.slice(0, SCRIPT_MAX_LENGTH));
+            /*
+             * Mexer no roteiro apaga o erro.
+             *
+             * Sem isto, a mensagem de "o roteiro passa de N caracteres"
+             * ficava na tela DEPOIS de a pessoa ter encurtado o texto —
+             * o contador dizia 623/750 e logo abaixo um erro vermelho
+             * dizia que passava de 750. Todos os outros caminhos que
+             * mudam o formulario ja limpavam o erro; so o campo que
+             * causa este erro em particular nao limpava.
+             */
+            if (error) setError(null);
+          }}
           rows={6}
           maxLength={SCRIPT_MAX_LENGTH}
           className="field resize-y leading-relaxed"
