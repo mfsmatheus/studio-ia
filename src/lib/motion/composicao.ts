@@ -1137,11 +1137,42 @@ export function gerarComposicao(entrada: EntradaMotion): string {
     <meta name="viewport" content="width=${LARGURA}, height=${ALTURA}" />
     <script src="assets/gsap.min.js"></script>
     <style>
+      /*
+       * As tres primeiras variaveis trocam a cada cena: a face do look e
+       * reescrita inline no elemento da cena. As de baixo valem para o
+       * filme inteiro.
+       *
+       * Todo campo novo do look cai, quando ausente, no que o video ja
+       * fazia antes dele existir. Alerta e sucesso viram o proprio
+       * destaque, e o cartao vira a mesma pilula translucida que o CSS
+       * daqui ja desenhava. Assim os cinco looks antigos saem HOJE
+       * exatamente como saiam ontem, sem precisarem ser tocados.
+       */
       :root {
         --fundo: ${cores.fundo};
         --texto: ${cores.texto};
         --destaque: ${cores.destaque};
-        --font-display: system-ui, sans-serif;
+        --font-display: ${look.fonte?.familia ?? "system-ui, sans-serif"};
+        --alerta: ${look.semantica?.alerta ?? "var(--destaque)"};
+        --sucesso: ${look.semantica?.sucesso ?? "var(--destaque)"};
+        --cartao: ${look.semantica?.cartao ?? comAlfa(cores.destaque, 0.12)};
+        --borda: ${look.semantica?.borda ?? "var(--destaque)"};
+        --moldura-borda: ${look.moldura?.borda ?? 2}px;
+        --moldura-raio: ${look.moldura?.raio ?? 18}px;
+        --moldura-sombra: ${look.moldura?.sombra ?? "none"};
+        /*
+         * O halo das FIGURAS.
+         *
+         * SEM CRASE NESTE COMENTARIO: ele mora dentro de um template
+         * literal, e crase aqui FECHA a string. Ja aconteceu duas vezes.
+         *
+         * O campo brilho do look ja se dizia multiplicador dos halos e
+         * ja valia para o cenario (cenarios.ts), mas o boneco nunca o
+         * consultou: o drop-shadow dele era cravado. Papel, que pede
+         * 0.8, vinha com halo cheio ha meses; o Caderno so tornou isso
+         * visivel, porque halo briga com traco duro.
+         */
+        --halo: ${look.brilho};
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body {
@@ -1157,6 +1188,35 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         background: var(--fundo);
         font-family: var(--font-display);
       }
+${
+  look.grade
+    ? `
+      /*
+       * A grade do Caderno. Vai no ::before do #root e nao no background
+       * do proprio #root porque o fundo dele e trocado pela face da cena
+       * — se a grade morasse ali, a troca de face a apagaria.
+       *
+       * pointer-events e z-index nao entram: nada aqui recebe clique, e a
+       * ordem de pintura ja vem do ::before vir antes dos filhos.
+       */
+      #root::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image:
+          repeating-linear-gradient(
+            to right,
+            ${look.grade.cor} 0 ${look.grade.espessura}px,
+            transparent ${look.grade.espessura}px ${look.grade.passo}px
+          ),
+          repeating-linear-gradient(
+            to bottom,
+            ${look.grade.cor} 0 ${look.grade.espessura}px,
+            transparent ${look.grade.espessura}px ${look.grade.passo}px
+          );
+      }`
+    : ""
+}
 
       /*
        * O fundo ocupa o quadro inteiro. Vertical com as pontas vazias fica

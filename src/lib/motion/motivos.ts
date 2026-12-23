@@ -200,8 +200,15 @@ function boneco(id: string, cx: number, chao: number, altura: number, aceso: boo
    * nosso parecer clipart: la o boneco aceso tem halo e o apagado nao.
    * `drop-shadow` segue o traco (ao contrario de `box-shadow`, que
    * seguiria a caixa) e nao anima, entao o render e deterministico.
+   *
+   * O raio passa por `--halo`, que e o `brilho` do look. Sem isso o
+   * campo mentia: ele dizia controlar os halos, valia para o cenario e
+   * nao chegava aqui. O fallback 1 mantem o comportamento de antes para
+   * qualquer composicao que nao declare a variavel.
    */
-  const brilho = aceso ? `;filter:drop-shadow(0 0 ${n(altura * 0.06)}px ${DESTAQUE})` : "";
+  const brilho = aceso
+    ? `;filter:drop-shadow(0 0 calc(${n(altura * 0.06)}px * var(--halo, 1)) ${DESTAQUE})`
+    : "";
 
   return `<g id="${id}" opacity="${aceso ? 1 : 0.26}" style="stroke:${cor};fill:none${brilho}" stroke-width="${n(
     traco,

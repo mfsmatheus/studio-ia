@@ -25,11 +25,66 @@
  * Papel era `#B4531A`, que dá 4,36:1. Passava por ser letra grande
  * (o piso de AA para display é 3:1), mas não era o que este comentário
  * dizia. Escureci para `#9E4715`, mesmo tom, 5,43:1.
+ *
+ * 23/12 — OS CAMPOS NOVOS, E POR QUE SÃO OPCIONAIS
+ *
+ * Neon e Caderno trouxeram papéis que as três cores não cobriam: cor de
+ * alerta, cor de acerto, superfície de cartão, fonte própria, moldura de
+ * borda grossa e grade de fundo. Tudo entrou OPCIONAL para os cinco
+ * looks antigos continuarem válidos sem serem tocados — quem não declara
+ * um campo cai no comportamento de antes.
+ *
+ * A promessa de 5:1 vale para as cores novas também, e nas DUAS faces,
+ * não só na primeira. Foi aí que o briefing precisou ser corrigido: o
+ * azul `#2563EB` dá 4,94:1 e o vermelho `#DC2626` dá 4,62:1 contra
+ * `#F8FAFC` — passam no WCAG AA, reprovam na régua desta casa. Viraram
+ * `#1D4ED8` (6,41:1) e `#B91C1C` (6,18:1). O verde `#10B981` era o pior
+ * de todos, 2,42:1, e virou `#065F46` (7,34:1).
  */
 
-export type LookId = "ambar" | "carvao" | "papel" | "noite" | "menta";
+export type LookId =
+  | "ambar"
+  | "carvao"
+  | "papel"
+  | "noite"
+  | "menta"
+  | "neon"
+  | "caderno";
 
 export type Cores = { fundo: string; texto: string; destaque: string };
+
+/*
+ * Cor por PAPEL, não por gosto. O destaque já existia e é o "olhe aqui";
+ * estes três são o que ele não dá conta de dizer: que algo é perda, que
+ * algo é ganho, e onde acaba uma superfície e começa o fundo.
+ *
+ * `borda` existe porque o cartão do tema escuro tem 1,06:1 contra o
+ * fundo — ele é invisível sozinho, e é a borda que o desenha.
+ */
+export type Semantica = {
+  alerta: string;
+  sucesso: string;
+  cartao: string;
+  borda: string;
+};
+
+/*
+ * A família do look. `arquivos` fica VAZIO enquanto o .woff2 não estiver
+ * em assets/fonts: aí `familia` cai no fallback do próprio stack e o
+ * vídeo sai legível, só que na fonte do sistema. Nada quebra, e dá para
+ * ver pelo HTML gerado se a fonte entrou ou não.
+ */
+export type Fonte = {
+  /** Stack CSS completo, com fallback. */
+  familia: string;
+  arquivos: { peso: number; arquivo: string }[];
+};
+
+/** Caixa de borda grossa e sombra dura — a gramática do tema de caderno. */
+export type Moldura = { borda: number; raio: number; sombra: string };
+
+/** Grade de fundo do tema de caderno. */
+export type Grade = { cor: string; passo: number; espessura: number };
 
 export type Look = {
   id: LookId;
@@ -68,6 +123,12 @@ export type Look = {
    * aquela área. Por isso ela é por look, e não uma constante.
    */
   arco: number;
+
+  /* Daqui para baixo é tudo opcional: ver o cabeçalho. */
+  semantica?: Semantica;
+  fonte?: Fonte;
+  moldura?: Moldura;
+  grade?: Grade;
 };
 
 export const LOOK_PADRAO: LookId = "ambar";
@@ -117,6 +178,77 @@ export const LOOKS: Look[] = [
     variante: { fundo: "#112B22", texto: "#D9EFE4", destaque: "#52E8AD" },
     brilho: 1,
     arco: 0.32,
+  },
+  /*
+   * Os dois de 23/12. São os primeiros que trazem fonte, moldura e
+   * grade — por isso os campos novos, e por isso eles são mais longos
+   * que os cinco de cima.
+   */
+  {
+    id: "neon",
+    label: "Neon",
+    hint: "Escuro e técnico, com ciano. Para software, dados, automação.",
+    cores: { fundo: "#070B12", texto: "#E8EEF7", destaque: "#22D3EE" },
+    variante: { fundo: "#0D1A2B", texto: "#E8EEF7", destaque: "#4FDDF2" },
+    brilho: 1,
+    arco: 0.3,
+    semantica: {
+      alerta: "#FF4D5E",
+      sucesso: "#1ABC55",
+      cartao: "#0C1322",
+      /*
+       * O cartão dá 1,06:1 contra o fundo: sozinho ele é invisível. Esta
+       * borda dá 3,49:1, que é o piso do WCAG 1.4.11 para contorno de
+       * componente — é ela que desenha a caixa, não o preenchimento.
+       */
+      borda: "#3A6B96",
+    },
+    /*
+     * O briefing pedia Plus Jakarta Sans. O lint do HyperFrames reprova:
+     * `font_family_without_font_face` — ela nao esta na lista que o
+     * renderizador resolve sozinho, e sem o .woff2 empacotado o video
+     * sairia na fonte do sistema sem ninguem perceber.
+     *
+     * Testei as candidatas: Montserrat, Inter e Outfit passam; Manrope,
+     * Space Grotesk e a propria Plus Jakarta Sans nao. Outfit e a mais
+     * proxima em espirito — geometrica e moderna — e custa zero risco.
+     */
+    fonte: {
+      familia: '"Outfit", system-ui, sans-serif',
+      arquivos: [],
+    },
+    moldura: { borda: 2, raio: 18, sombra: "none" },
+  },
+  {
+    id: "caderno",
+    label: "Caderno",
+    hint: "Claro, de aula, com grade e traço grosso. Para explicar passo a passo.",
+    cores: { fundo: "#F8FAFC", texto: "#0F172A", destaque: "#1D4ED8" },
+    variante: { fundo: "#ECF1F7", texto: "#0F172A", destaque: "#1D4ED8" },
+    /*
+     * Halo quase zerado, e por um motivo que não é o do Papel.
+     *
+     * No Papel o halo é só discreto porque fundo claro não comporta luz.
+     * Aqui ele BRIGA com o tema: a gramática do Caderno é traço de 4px e
+     * sombra dura deslocada — aresta, não luz. Vi no primeiro snapshot:
+     * as figuras azuis saíam com um borrão em volta, parecendo foto
+     * desfocada em cima de uma página de caderno.
+     */
+    brilho: 0.15,
+    arco: 0.55,
+    semantica: {
+      alerta: "#B91C1C",
+      sucesso: "#065F46",
+      /* Aqui o cartão é branco puro e quem o separa do fundo é o traço. */
+      cartao: "#FFFFFF",
+      borda: "#0F172A",
+    },
+    fonte: {
+      familia: '"Montserrat", system-ui, sans-serif',
+      arquivos: [],
+    },
+    moldura: { borda: 4, raio: 22, sombra: "8px 8px 0 #0F172A" },
+    grade: { cor: "#E2E8F0", passo: 54, espessura: 2 },
   },
 ];
 
