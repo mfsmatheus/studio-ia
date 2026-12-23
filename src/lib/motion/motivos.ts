@@ -1077,6 +1077,234 @@ const comparacao: Motivo = {
  * O desenho não é ornamento: as linhas SÃO os itens que a frase disse,
  * uma por uma, entrando na ordem em que são faladas.
  */
+/*
+ * CHAT: a conversa que trava.
+ *
+ * Buraco de verdade no vocabulario. Nada aqui desenhava "o cliente
+ * manda mensagem e ninguem responde", que e metade dos reels de
+ * software e atendimento — essas cenas caiam no `foco`, que e o
+ * fundo do poco da fila.
+ *
+ * Os tempos sao do registry, nao inventados: procurei antes de
+ * desenhar, como manda a skill, e o componente `chat-message` entra em
+ * `scale 0.75 -> 1` com `power2.out` em 0.12s, crescendo do canto de
+ * quem mandou. O BLOCO nao da para instalar — ele e composicao HTML com
+ * timeline propria, e aqui motivo e string de SVG dentro de um viewBox
+ * de 660x620 — mas o numero serve igual.
+ *
+ * Os baloes NAO tem texto de verdade, e isso e escolha. A casa desenha
+ * pictograma (boneco de palito, barra), nao print de aplicativo: tracos
+ * dentro do balao leem como mensagem na hora, nao precisam de extracao
+ * de texto, e nao arrastam nome de ninguem para dentro do video.
+ *
+ * O terceiro balao e de reticencias — o "digitando" que nunca vira
+ * resposta. E a batida que fecha a ideia.
+ */
+const chat: Motivo = {
+  id: "chat",
+
+  marcacao: (p) => {
+    /*
+  * 150 e 40, nao 112 e 36: no primeiro snapshot os tres baloes ocupavam
+  * 408 de 620 do viewBox e sobrava folga igual em cima e embaixo. Area
+  * vazia dentro do proprio desenho e o mesmo defeito que a moldura das
+  * pontas existe para corrigir, so que um nivel abaixo.
+  */
+    const altura = 150;
+    const folga = 40;
+    const largura = 430;
+    const topo = (MOTIVO_ALTURA - (altura * 3 + folga * 2)) / 2;
+    const raio = 34;
+
+    /* Tracos de mensagem: largura variada, senao lê como tabela. */
+    const tracos = (x: number, y: number, larguras: number[]) =>
+      larguras
+        .map(
+          (w, i) =>
+            `<rect x="${n(x + 38)}" y="${n(y + 46 + i * 36)}" width="${n(w)}" height="${n(
+              16,
+            )}" rx="8" style="fill:${CLARO}" opacity="0.45" />`,
+        )
+        .join("");
+
+    const balao = (
+      id: string,
+      y: number,
+      direita: boolean,
+      dentro: string,
+      meu: boolean,
+    ) => {
+      const x = direita ? MOTIVO_LARGURA - largura : 0;
+      /* A ponta sai do canto de baixo do lado de quem mandou. */
+      const pontaX = direita ? x + largura - raio : x + raio;
+      const sentido = direita ? 1 : -1;
+      const estilo = meu
+        ? `fill:${DESTAQUE};stroke:${DESTAQUE}`
+        : `fill:${CLARO};stroke:${CLARO}`;
+      const alfa = meu ? 0.2 : 0.1;
+
+      return `<g id="${id}" opacity="0">
+            <rect x="${n(x)}" y="${n(y)}" width="${n(largura)}" height="${n(
+              altura,
+            )}" rx="${n(raio)}" style="${estilo}" fill-opacity="${alfa}" stroke-width="3" />
+            <path d="M ${n(pontaX)} ${n(y + altura - 4)} l ${n(sentido * 30)} ${n(
+              30,
+            )} l ${n(sentido * -30)} ${n(-12)} z" style="${estilo}" fill-opacity="${alfa}" stroke-width="3" stroke-linejoin="round" />
+            ${dentro}
+          </g>`;
+    };
+
+    const pontos = (x: number, y: number) =>
+      [0, 1, 2]
+        .map(
+          (i) =>
+            `<circle id="${p}pt${i}" cx="${n(x + 56 + i * 44)}" cy="${n(
+              y + altura / 2,
+            )}" r="13" style="fill:${CLARO}" opacity="0.55" />`,
+        )
+        .join("");
+
+    const y0 = topo;
+    const y1 = topo + altura + folga;
+    const y2 = topo + (altura + folga) * 2;
+
+    return `${balao(`${p}b0`, y0, false, tracos(0, y0, [290, 210]), false)}
+          ${balao(`${p}b1`, y1, true, tracos(MOTIVO_LARGURA - largura, y1, [250, 300]), true)}
+          ${balao(`${p}b2`, y2, false, pontos(0, y2), false)}`;
+  },
+
+  tweens: (p, inicio, duracao) => {
+    /*
+     * Tres baloes tem que caber na cena sem comer a frase inteira: o
+     * passo encolhe junto com a cena, como na lista.
+     */
+    const passo = Math.min(0.5, (duracao * 0.5) / 3);
+    const linhas = [0, 1, 2].map((i) => {
+      /* Cresce do canto de quem mandou: o 1 e meu, vai da direita. */
+      const origem = i === 1 ? '"100% 100%"' : '"0% 100%"';
+      return `  tl.fromTo("#${p}b${i}", { opacity: 0, scale: 0.75, transformOrigin: ${origem} }, { opacity: 1, scale: 1, duration: 0.26, ease: "back.out(1.6)", immediateRender: false }, ${(
+        inicio +
+        i * passo
+      ).toFixed(3)});`;
+    });
+
+    /*
+     * As reticencias entram UMA A UMA depois do balao, que e o que faz
+     * ler como "digitando". Sem repeat infinito de proposito: sob
+     * `seek()` o estado tem que estar definido em todo instante, e um
+     * yoyo eterno e exatamente o tipo de coisa que sai diferente no
+     * render e no preview.
+     */
+    const dots = [0, 1, 2].map(
+      (i) =>
+        `  tl.fromTo("#${p}pt${i}", { opacity: 0.12 }, { opacity: 0.7, duration: 0.3, ease: "power1.inOut", immediateRender: false }, ${(
+          inicio +
+          passo * 2 +
+          0.3 +
+          i * 0.22
+        ).toFixed(3)});`,
+    );
+
+    return [...linhas, ...dots].join("\n");
+  },
+};
+
+/*
+ * CONEXAO: uma coisa que alimenta duas.
+ *
+ * O outro buraco. "Conecta", "integra", "automatiza", "manda para" nao
+ * tinham desenho nenhum — e sao o verbo central de qualquer reel de
+ * automacao.
+ *
+ * Nao e `etapas`: etapa e sequencia no TEMPO, uma depois da outra.
+ * Aqui as duas pontas acontecem juntas, e o que a figura diz e o
+ * espalhamento, nao a ordem.
+ *
+ * O leque (uma origem, dois destinos) em vez de A->B simples porque
+ * A->B deixa a metade de cima e a de baixo do viewBox vazias, e vazio
+ * em video vertical e justamente o que estamos corrigindo.
+ *
+ * As curvas usam `pathLength="100"`: o traco desenha com dasharray de
+ * 100 e offset de 100 a 0, sem eu ter que adivinhar o comprimento real
+ * de cada curva. Se o numero chutado fosse maior que o comprimento, a
+ * linha ficaria parada um tempo antes de comecar a aparecer.
+ */
+const conexao: Motivo = {
+  id: "conexao",
+
+  marcacao: (p) => {
+    const cx = 210;
+    const cy = 150;
+    const meio = MOTIVO_ALTURA / 2;
+
+    const no = (id: string, x: number, y: number, aceso: boolean) => {
+      const estilo = aceso
+        ? `fill:${DESTAQUE};stroke:${DESTAQUE}`
+        : `fill:${CLARO};stroke:${CLARO}`;
+      return `<g id="${id}" opacity="0">
+            <rect x="${n(x)}" y="${n(y)}" width="${n(cx)}" height="${n(
+              cy,
+            )}" rx="26" style="${estilo}" fill-opacity="${aceso ? 0.2 : 0.1}" stroke-width="3" />
+            <circle cx="${n(x + 46)}" cy="${n(y + 48)}" r="16" style="fill:${
+              aceso ? DESTAQUE : CLARO
+            }" opacity="0.8" />
+            <rect x="${n(x + 76)}" y="${n(y + 40)}" width="${n(92)}" height="${n(
+              16,
+            )}" rx="8" style="fill:${CLARO}" opacity="0.4" />
+            <rect x="${n(x + 46)}" y="${n(y + 86)}" width="${n(122)}" height="${n(
+              16,
+            )}" rx="8" style="fill:${CLARO}" opacity="0.4" />
+          </g>`;
+    };
+
+    const origemX = cx;
+    const origemY = meio;
+    const destinoX = MOTIVO_LARGURA - cx;
+    const altoY = 90 + cy / 2;
+    const baixoY = MOTIVO_ALTURA - 90 - cy / 2;
+
+    const curva = (id: string, paraY: number) =>
+      `<path id="${id}" pathLength="100" d="M ${n(origemX)} ${n(origemY)} C ${n(
+        origemX + 120,
+      )} ${n(origemY)}, ${n(destinoX - 120)} ${n(paraY)}, ${n(destinoX)} ${n(paraY)}"
+            fill="none" style="stroke:${DESTAQUE}" stroke-width="5" stroke-linecap="round"
+            stroke-dasharray="100" stroke-dashoffset="100" />`;
+
+    return `${curva(`${p}c0`, altoY)}
+          ${curva(`${p}c1`, baixoY)}
+          ${no(`${p}n0`, 0, meio - cy / 2, true)}
+          ${no(`${p}n1`, destinoX, 90, false)}
+          ${no(`${p}n2`, destinoX, MOTIVO_ALTURA - 90 - cy, false)}`;
+  },
+
+  tweens: (p, inicio, duracao) => {
+    const passo = Math.min(0.42, (duracao * 0.5) / 3);
+
+    return [
+      `  tl.fromTo("#${p}n0", { opacity: 0, scale: 0.8, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.6)", immediateRender: false }, ${inicio.toFixed(
+        3,
+      )});`,
+      `  tl.fromTo("#${p}c0", { strokeDashoffset: 100 }, { strokeDashoffset: 0, duration: 0.42, ease: "power2.out", immediateRender: false }, ${(
+        inicio + passo
+      ).toFixed(3)});`,
+      `  tl.fromTo("#${p}n1", { opacity: 0, scale: 0.8, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.6)", immediateRender: false }, ${(
+        inicio +
+        passo +
+        0.3
+      ).toFixed(3)});`,
+      `  tl.fromTo("#${p}c1", { strokeDashoffset: 100 }, { strokeDashoffset: 0, duration: 0.42, ease: "power2.out", immediateRender: false }, ${(
+        inicio +
+        passo * 2
+      ).toFixed(3)});`,
+      `  tl.fromTo("#${p}n2", { opacity: 0, scale: 0.8, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.6)", immediateRender: false }, ${(
+        inicio +
+        passo * 2 +
+        0.3
+      ).toFixed(3)});`,
+    ].join("\n");
+  },
+};
+
 const lista: Motivo = {
   id: "lista",
 
@@ -1704,6 +1932,16 @@ const PALAVRAS = {
     /\b(antes e depois|em vez de|ao inves|diferenc\w*|comparad\w*|melhor que|pior que|enquanto)\b/,
   alerta:
     /\b(nao e|nao sao|nunca|cuidado|risco|perig\w*|erro|problema|evite|atencao|sinal de|alerta|grave|piora|pare de)\b/,
+  /*
+   * conexao vem do VERBO da automacao, chat do substantivo da conversa.
+   * Os dois entraram em 23/12 porque essas frases caiam no `foco`, que
+   * e o fundo do poco da fila — ou seja, o reel inteiro de automacao e
+   * de atendimento desenhava a mesma coisa generica do comeco ao fim.
+   */
+  conexao:
+    /\b(conect\w*|integr\w*|automatiz\w*|automac\w*|sincroniz\w*|plug\w*|manda para|envia para|dispar\w*)\b/,
+  chat:
+    /\b(respond\w*|resposta\w*|mensage\w*|pergunt\w*|atendiment\w*|conversa\w*|whatsapp|chamad\w*|contat\w*)\b/,
 };
 
 /** "7 em cada 10", "70%", "7 de cada 10" → parte e todo. */
@@ -1864,6 +2102,21 @@ export function motivoDaCena(cena: Cena): MotivoDaCena {
   if (PALAVRAS.comparacao.test(texto)) {
     return { motivo: comparacao, dados: { rotulos: ladosDaComparacao(bruto, texto) ?? undefined } };
   }
+
+  /*
+   * O verbo antes do substantivo, e os dois DEPOIS da comparacao.
+   *
+   * Depois da comparacao porque "automatize isto em vez daquilo" e uma
+   * comparacao que por acaso cita automacao — a forma do argumento
+   * continua mandando mais que o assunto, que e a regra desta fila
+   * inteira.
+   *
+   * conexao na frente de chat porque "automatize o atendimento" dispara
+   * os dois, e o que a frase esta dizendo e o que ACONTECE (o
+   * espalhamento), nao sobre o que ela fala.
+   */
+  if (PALAVRAS.conexao.test(texto)) return { motivo: conexao, dados: {} };
+  if (PALAVRAS.chat.test(texto)) return { motivo: chat, dados: {} };
 
   /*
    * O assunto entra aqui, no fim da fila, por dois caminhos. Dentro do
