@@ -1192,6 +1192,25 @@ export function gerarComposicao(entrada: EntradaMotion): string {
         --moldura-raio: ${look.moldura?.raio ?? 18}px;
         --moldura-sombra: ${look.moldura?.sombra ?? "none"};
         /*
+         * A SOMBRA DURA, na forma que o SVG entende.
+         *
+         * A variavel --moldura-sombra nasceu como valor de box-shadow, e isso
+         * nao serve para o desenho: o motivo e SVG, e SVG nao tem
+         * box-shadow. O equivalente e filter: drop-shadow(), que por
+         * sorte le os argumentos na mesma ordem — deslocamento x,
+         * deslocamento y, borrao, cor — entao o valor do look passa
+         * inteiro, sem traducao.
+         *
+         * O que NAO passa e o "none": drop-shadow(none) e invalido e
+         * derruba o filtro todo. Por isso existe esta variavel separada,
+         * com um nada que e sintaticamente valido.
+         */
+        --sombra-dura: ${
+          look.moldura?.sombra && look.moldura.sombra !== "none"
+            ? look.moldura.sombra
+            : "0 0 0 transparent"
+        };
+        /*
          * O halo das FIGURAS.
          *
          * SEM CRASE NESTE COMENTARIO: ele mora dentro de um template
@@ -1476,6 +1495,17 @@ ${
         width: ${MOTIVO_CAIXA_LARGURA}px;
         height: ${MOTIVO_CAIXA_ALTURA}px;
         overflow: visible;
+        /*
+         * O filtro fica no svg inteiro, nao em cada forma dentro dele.
+         * E UM filtro por quadro em vez de uma duzia, e a sombra sai
+         * coerente: o desenho todo cai do mesmo lado, como se fosse uma
+         * peca so recortada e colada. Por forma, cada pedaco projetaria
+         * a propria sombra sobre o vizinho.
+         *
+         * Nos looks sem moldura declarada a variavel vale
+         * 0 0 0 transparent, que e um filtro que nao faz nada.
+         */
+        filter: drop-shadow(var(--sombra-dura));
       }
       /*
        * As fagulhas sobem o filme inteiro, cada uma no seu tempo. Não há
