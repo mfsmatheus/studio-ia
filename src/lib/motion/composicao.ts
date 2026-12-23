@@ -1273,6 +1273,77 @@ ${
         position: absolute;
         ${cenario.base(look)}
       }
+      /*
+       * A CUPULA: o arco do rodape espelhado no topo.
+       *
+       * O problema que ela resolve: depois que a etiqueta desceu de 150
+       * para 310, o quadro ficou com as DUAS pontas vazias. Medindo, a
+       * faixa onde texto pode viver e 300..1200 — 47% da altura. Os
+       * outros 53% nao sao negociaveis para palavra, mas o audit nem
+       * olha para FORMA, e forma e o que faltava ali.
+       *
+       * Por que espelhar em vez de desenhar algo novo: o arco JA e o
+       * elemento da casa, ja sai da cor do look e do alfa do cenario, e
+       * cada um dos nove cenarios define a geometria dele de um jeito
+       * diferente (o bottom vai de -60 a -1040). Uma cupula propria
+       * precisaria de nove definicoes novas e de nove decisoes de gosto.
+       *
+       * O truque e o inverso: a CAIXA e que vira de cabeca para baixo,
+       * nao o arco. Assim o bottom de cada cenario, qualquer que seja,
+       * ja cai no topo sem precisar ser reescrito.
+       */
+      /*
+       * AS BORDAS: massa nas duas pontas do quadro.
+       *
+       * A cupula sozinha nao resolveu. Uma linha fina nao preenche area
+       * vazia — o que preenche e MASSA e contraste, e o arco e um traco
+       * de 3px. O snapshot deixou claro.
+       *
+       * Primeira tentativa: a segunda face do look. NAO FUNCIONOU, e a
+       * razao vale guardar. A variante foi desenhada para ser quase
+       * identica a primeira, de proposito, para a troca de face entre
+       * cenas nao piscar. No Caderno ela e #ECF1F7 contra #F8FAFC — a
+       * olho nu, a mesma cor. Uma cor feita para NAO contrastar nunca ia
+       * servir de contraste.
+       *
+       * O que funciona e a propria cor de TEXTO em alfa baixo. Ela e, por
+       * definicao, o oposto do fundo em cada look: escurece a ponta no
+       * tema claro e clareia no escuro, sem precisar de um valor por
+       * look nem de conferir contraste de novo — e so um veu, o texto
+       * que cai nela nao muda de cor.
+       *
+       * As duas faixas sao gradiente e nao barra: barra viraria
+       * letterbox, que e justamente a cara de video cortado que a regra
+       * de preencher o quadro existe para evitar.
+       */
+      #bordas {
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(
+            to bottom,
+            ${comAlfa(cores.texto, 0.1)} 0,
+            ${comAlfa(cores.texto, 0.055)} 170px,
+            transparent 360px
+          ),
+          linear-gradient(
+            to top,
+            ${comAlfa(cores.texto, 0.11)} 0,
+            ${comAlfa(cores.texto, 0.06)} 250px,
+            transparent 500px
+          );
+      }
+      #cupula-caixa {
+        position: absolute;
+        inset: 0;
+        transform: scaleY(-1);
+      }
+      #cupula {
+        position: absolute;
+        ${cenario.base(look)}
+        /* Mais apagada que o rodape: em cima ela emoldura, nao sustenta. */
+        opacity: 0.5;
+      }
       #grade {
         position: absolute;
         inset: -10%;
@@ -1565,6 +1636,8 @@ ${
         <!-- O arco sangra para fora do quadro de propósito: é o que faz a
              curva ler como curva e não como uma faixa colada na borda. -->
         <div id="base" data-layout-allow-overflow></div>
+        <div id="cupula-caixa" data-layout-allow-overflow><div id="cupula"></div></div>
+        <div id="bordas"></div>
         <div id="fagulhas">${fagulhas}</div>
         ${
           etiqueta && !palco
@@ -1675,6 +1748,7 @@ ${marcacao}
        */
       tl.fromTo("#grade", { xPercent: 0, yPercent: 0 }, { xPercent: -3, yPercent: -4, duration: ${total}, ease: "none", immediateRender: false }, 0);
       tl.fromTo("#base", { y: 34 }, { y: -34, duration: ${total}, ease: "none", immediateRender: false }, 0);
+      tl.fromTo("#cupula", { y: -34 }, { y: 34, duration: ${total}, ease: "none", immediateRender: false }, 0);
 
 ${faisca.tweens}
 
