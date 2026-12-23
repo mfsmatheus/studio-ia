@@ -122,7 +122,7 @@ export const MOTIVO_CAIXA_LARGURA = 960;
  *   texto para em MOTIVO_TEXTO_BASE porque abaixo de y=1200 a legenda do
  *   app cobre. Forma desce, palavra nao.
  */
-export const MOTIVO_CAIXA_ALTURA = 900;
+export const MOTIVO_CAIXA_ALTURA = 780;
 export const MOTIVO_X = (1080 - MOTIVO_CAIXA_LARGURA) / 2;
 /*
  * 280 desde 21/12: o desenho subiu para o MEIO do quadro.
@@ -133,7 +133,7 @@ export const MOTIVO_X = (1080 - MOTIVO_CAIXA_LARGURA) / 2;
  * espremida no que sobrava, com 840 de largura. Agora são 960×900 em
  * y=280..1180.
  */
-export const MOTIVO_TOPO = 280;
+export const MOTIVO_TOPO = 420;
 
 /*
  * As cores vêm do look escolhido para o vídeo (./looks), por variável CSS
@@ -976,6 +976,14 @@ const comparacao: Motivo = {
      */
     const rotular = (rotulo: string | undefined, centro: number, cor: string, id: string) => {
       if (!rotulo) return "";
+      /*
+       * PENDENTE: o rotulo da direita ainda e reprovado no "YouTube
+       * Shorts (right edge)" — e so nele, e so neste motivo. Tentei
+       * baixar de 14 para 11 caracteres por linha e NAO resolveu: o
+       * limite do Shorts e mais apertado que isso. O caminho que falta
+       * nao e estreitar o texto, e recuar as duas caixas para dentro do
+       * viewBox, o que mexe na composicao do motivo inteiro.
+       */
       const linhas = emDuasLinhas(rotulo, 14);
       /*
        * O corpo cede antes da borda. A 36px cada caractere come uns 19

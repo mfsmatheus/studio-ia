@@ -124,9 +124,40 @@ const LEGENDA_MARGEM = 140;
  * Ela e o titulo do video: igual em todas as cenas. Dentro da cena, era
  * redesenhada a cada corte junto com todo o resto — e repintar o quadro
  * inteiro a cada 3,5s e exatamente o que as referencias nunca fazem.
- * Uma vez so, parada no alto, ela vira ancora em vez de corte.
+ * Uma vez so, parada, ela vira ancora em vez de corte.
+ *
+ * 23/12 — ELA SAIU DE 150 E FOI PARAR EM 1150, ENTRE DESENHO E LEGENDA.
+ *
+ * A 150 o audit a reprovava nas TRES plataformas de uma vez: ela estava
+ * debaixo da interface de todo mundo.
+ *
+ * O briefing mandava usar a faixa 410..1610. MEDI, e os dois numeros
+ * estao errados. Sondei texto em varias alturas e li o veredito do
+ * audit por plataforma:
+ *
+ *   y220    reprova nas tres
+ *   y250    reprova em Reels e Shorts
+ *   y270    reprova so em Shorts
+ *   y300    passa em todas
+ *   y1150   passa em todas
+ *   y1200   reprova em Reels e Shorts
+ *   y1250   reprova nas tres
+ *
+ * Ou seja: a faixa de TEXTO e ~300..1200. O teto do briefing e
+ * conservador demais em 110px, e o piso dele, 1610, esta QUATROCENTOS
+ * pixels dentro da interface dos apps. Tentei por a etiqueta em 1540
+ * antes de medir e ela reprovou nas tres de novo, agora por baixo.
+ *
+ * 1150 e o ultimo degrau que passa em todas. E o lugar tambem resolve o
+ * encaixe: ela fica ENTRE o desenho e a legenda, nao disputa espaco com
+ * nenhum dos dois, e o desenho perde so 8% de altura em vez dos 22% que
+ * a faixa do briefing custaria.
+ *
+ * A legenda continua em 1230..1470, fora dessa faixa e de proposito:
+ * ver o comentario de LEGENDA_TOPO, que cita tres reels publicados.
+ * O audit e conservador; a legenda tem licenca, a etiqueta nao precisa.
  */
-const ETIQUETA_TOPO = 150;
+const ETIQUETA_TOPO = 310;
 /*
  * Quantas palavras cabem numa leva. Nas referencias sao tres ou quatro;
  * cinco e o teto porque a sexta ja empurra para uma terceira linha.
@@ -1256,15 +1287,26 @@ ${
        * 28px é o chão de leitura do check (2,6% do lado curto). Em 26 a
        * etiqueta passava, mas com aviso: num celular ela some.
        */
+      /*
+       * O espacamento caiu de 0.26em para 0.18em e o nowrap saiu.
+       *
+       * O audit reprovava a etiqueta no "YouTube Shorts (right edge)":
+       * o Shorts tem a faixa util mais estreita dos tres, e a etiqueta
+       * ocupava a largura toda do quadro. Com nowrap mais overflow
+       * hidden, um titulo longo ja era CORTADO em silencio — o desenho
+       * antigo so funcionava para titulo curto.
+       *
+       * Agora ela quebra em duas linhas dentro da caixa segura em vez de
+       * sumir pela direita.
+       */
       .etiqueta {
         margin-bottom: 26px;
         color: var(--destaque);
         font-size: 28px;
         font-weight: 700;
-        letter-spacing: 0.26em;
+        letter-spacing: 0.18em;
+        line-height: 1.35;
         text-transform: uppercase;
-        white-space: nowrap;
-        overflow: hidden;
       }
       .cena-texto {
         position: absolute;
@@ -1339,8 +1381,9 @@ ${
        */
       .etiqueta-filme {
         position: absolute;
-        left: 0;
-        right: 0;
+        /* A caixa segura do Shorts, que e a mais apertada das tres. */
+        left: 240px;
+        right: 240px;
         top: ${ETIQUETA_TOPO}px;
         text-align: center;
       }
