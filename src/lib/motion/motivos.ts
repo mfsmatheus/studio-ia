@@ -148,6 +148,69 @@ export const MOTIVO_TOPO = 420;
 const DESTAQUE = "var(--destaque)";
 const CLARO = "var(--texto)";
 
+/*
+ * O PESO DO TRACO.
+ *
+ * 23/12, depois de medir o primeiro video de producao. A reclamacao era
+ * que nao tinha vindo no padrao de referencia, e a medicao deu razao a
+ * ela: na faixa do desenho havia 3,1% de tinta, contra 6,7% do meu
+ * proprio teste — e mesmo esse 6,7% e pouco.
+ *
+ * A causa nao era tamanho, era PESO. As superficies saiam com
+ * fill-opacity de 0.05 a 0.2, ou seja, praticamente invisiveis: o
+ * motivo `alerta` desenha um disco de raio 158, metade da altura util,
+ * em opacidade 0.14 — o olho so ve o icone no meio dele. O desenho era
+ * contorno fino sobre fundo, e a referencia e superficie.
+ *
+ * Por que multiplicador e nao valor novo: os oito valores de
+ * preenchimento e as oito espessuras nao sao aleatorios, sao uma escala
+ * — o disco do alerta e mais apagado que o cartao da lista de
+ * proposito. Trocar um por um apagaria essa escala e viraria oito
+ * decisoes de gosto. O multiplicador preserva a razao entre eles e
+ * deixa UM botao para calibrar contra a regua de tinta.
+ *
+ * O teto existe porque passar de ~0.55 o texto que cai em cima da
+ * superficie comeca a reprovar no audit de contraste.
+ */
+/*
+ * UMA SUPERFICIE FICA FORA DA ESCALA: o chip do contador, no `tempo`.
+ *
+ * Ela e a excecao que prova a regra, e custou dois erros meus ate eu
+ * entender. O chip e destaque a 0.08 e tem o contador por cima TAMBEM
+ * em destaque. Com 0.08 o chip e quase invisivel e o numero cai no
+ * fundo limpo, entao o contraste e o do look, que ja e garantido.
+ *
+ * Multiplicado para 0.22, fundo e texto viraram a mesma cor em forca
+ * diferente: o audit reprovou em 2.92:1 contra um piso de 3. Tentei
+ * entao deixar o chip SOLIDO com o texto na cor do fundo, que e o que a
+ * legenda faz na palavra destacada — e piorei, 1:1, porque mexi no
+ * rotulo do OUTRO ramo do motivo. O numero que reprova se chama
+ * #m2cp10 e nasce dentro de contadorEmPassos, nao do rotulo do trilho.
+ *
+ * A licao geral: o multiplicador so e seguro em superficie que NAO tem
+ * texto da propria cor em cima. Onde tiver, ou o texto muda de cor
+ * junto, ou a superficie fica de fora. Esta ficou de fora porque o
+ * contador nao recebe cor por parametro, e dar um so para isto seria
+ * mexer num desenho que ja funciona.
+ */
+const PESO_PREENCHIMENTO = 2.8;
+const TETO_PREENCHIMENTO = 0.55;
+const PESO_TRACO = 1.5;
+
+/** Opacidade de preenchimento de uma superficie, a partir da escala antiga. */
+function preencher(base: number): string {
+  return Math.min(TETO_PREENCHIMENTO, base * PESO_PREENCHIMENTO).toFixed(2);
+}
+
+/*
+ * Os tracos ja grossos (o corpo do boneco, 17; a linha do tempo, 10)
+ * ficam fora: eles ja sao superficie, engrossar vira borrao.
+ */
+function engrossar(base: number): number {
+  return base > 7 ? base : Math.round(base * PESO_TRACO * 10) / 10;
+}
+
+
 /** Arredonda para o SVG não carregar 14 casas decimais. */
 function n(valor: number): string {
   return Number(valor.toFixed(2)).toString();
@@ -259,7 +322,7 @@ const proporcao: Motivo = {
      */
     const chaos = Array.from({ length: linhas }, (_, l) => {
       const y = chao(l);
-      return `<path d="M0 ${n(y)} H${n(MOTIVO_LARGURA)}" style="stroke:${CLARO};fill:none" stroke-width="2" opacity="0.2" />`;
+      return `<path d="M0 ${n(y)} H${n(MOTIVO_LARGURA)}" style="stroke:${CLARO};fill:none" stroke-width="${engrossar(2)}" opacity="0.2" />`;
     }).join("\n          ");
 
     const gente = Array.from({ length: todo }, (_, i) =>
@@ -507,7 +570,7 @@ function mostrador(p: string): string {
             <g id="${p}mostrador" opacity="0">
               <circle cx="0" cy="0" r="${n(
                 RELOGIO_RAIO,
-              )}" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.05" stroke-width="7" stroke-opacity="0.55" />
+              )}" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="${preencher(0.05)}" stroke-width="${engrossar(7)}" stroke-opacity="0.55" />
               ${marcas}
               ${ponteiro(`${p}hora`, RELOGIO_RAIO * 0.52, 19)}
               ${ponteiro(`${p}minuto`, RELOGIO_RAIO * 0.82, 13)}
@@ -531,7 +594,7 @@ const tempo: Motivo = {
      */
     if (comRelogio) {
       return `<rect x="${n((MOTIVO_LARGURA - 340) / 2)}" y="0" width="340" height="96" rx="26"
-            style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.08" stroke-width="3" stroke-opacity="0.5" opacity="0" id="${p}caixa" />
+            style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.08" stroke-width="${engrossar(3)}" stroke-opacity="0.5" opacity="0" id="${p}caixa" />
           <g id="${p}rot">${
             contadorEmPassos(`${p}c`, MOTIVO_LARGURA / 2, 66, conta!, 62, 0, 1).marcacao
           }</g>
@@ -542,7 +605,7 @@ const tempo: Motivo = {
 
     return `<line x1="0" y1="${n(y)}" x2="${n(MOTIVO_LARGURA)}" y2="${n(
       y,
-    )}" style="stroke:${CLARO}" stroke-width="4" opacity="0.2" stroke-linecap="round" />
+    )}" style="stroke:${CLARO}" stroke-width="${engrossar(4)}" opacity="0.2" stroke-linecap="round" />
           <line id="${p}trilho" x1="0" y1="${n(y)}" x2="${n(MOTIVO_LARGURA)}" y2="${n(
             y,
           )}" style="stroke:${DESTAQUE}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${n(
@@ -739,11 +802,11 @@ const etapas: Motivo = {
         i < quantas - 1
           ? `<line id="${p}l${i}" x1="${n(cx + raio)}" y1="${n(y)}" x2="${n(
               cx + passo - raio,
-            )}" y2="${n(y)}" style="stroke:${DESTAQUE}" stroke-width="4" opacity="0.4" />`
+            )}" y2="${n(y)}" style="stroke:${DESTAQUE}" stroke-width="${engrossar(4)}" opacity="0.4" />`
           : "";
       return `<circle id="${p}c${i}" cx="${n(cx)}" cy="${n(y)}" r="${n(
         raio,
-      )}" fill="none" style="stroke:${DESTAQUE}" stroke-width="5" />
+      )}" fill="none" style="stroke:${DESTAQUE}" stroke-width="${engrossar(5)}" />
           <text id="${p}t${i}" x="${n(cx)}" y="${n(
             y + 16,
           )}" style="fill:${CLARO}" font-size="44" font-weight="800" text-anchor="middle">${i + 1}</text>
@@ -829,8 +892,8 @@ const alerta: Motivo = {
         )}" style="stroke:${DESTAQUE}" stroke-width="17" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
           <circle id="${p}ponto" cx="${n(cx)}" cy="${n(cy + 56)}" r="11" style="fill:${DESTAQUE}" />`;
 
-    return `<circle id="${p}onda2" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" style="stroke:${DESTAQUE}" stroke-width="3" opacity="0" />
-          <circle id="${p}onda1" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" style="stroke:${DESTAQUE}" stroke-width="3" opacity="0" />
+    return `<circle id="${p}onda2" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" style="stroke:${DESTAQUE}" stroke-width="${engrossar(3)}" opacity="0" />
+          <circle id="${p}onda1" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" fill="none" style="stroke:${DESTAQUE}" stroke-width="${engrossar(3)}" opacity="0" />
           <circle id="${p}disco" cx="${n(cx)}" cy="${n(cy)}" r="${RAIO_ALERTA}" style="fill:${DESTAQUE}" opacity="0.14" />
           ${miolo}`;
   },
@@ -1013,7 +1076,7 @@ const comparacao: Motivo = {
 
     return `<rect id="${p}esq" x="0" y="${n(y)}" width="${n(largura)}" height="${n(
       altura,
-    )}" rx="20" fill="none" style="stroke:${CLARO}" stroke-width="4" opacity="0.3" />
+    )}" rx="20" fill="none" style="stroke:${CLARO}" stroke-width="${engrossar(4)}" opacity="0.3" />
           <!--
             fill-opacity, não opacity: o tween de entrada leva o opacity do
             elemento a 1, e com o preenchimento preso nele o retângulo
@@ -1023,12 +1086,12 @@ const comparacao: Motivo = {
           -->
           <rect id="${p}dir" x="${n(largura + 56)}" y="${n(y)}" width="${n(largura)}" height="${n(
             altura,
-          )}" rx="20" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.18" stroke-width="4" />
+          )}" rx="20" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="${preencher(0.18)}" stroke-width="${engrossar(4)}" />
           <path id="${p}seta" d="M ${n(largura + 10)} ${n(MOTIVO_ALTURA / 2)} L ${n(
             largura + 44,
           )} ${n(
             MOTIVO_ALTURA / 2,
-          )}" style="stroke:${DESTAQUE}" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+          )}" style="stroke:${DESTAQUE}" stroke-width="${engrossar(6)}" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
           ${rotular(dados.rotulos?.[0], largura / 2, CLARO, `${p}esqrot`)}
           ${rotular(dados.rotulos?.[1], largura + 56 + largura / 2, DESTAQUE, `${p}dirrot`)}`;
   },
@@ -1146,10 +1209,10 @@ const chat: Motivo = {
       return `<g id="${id}" opacity="0">
             <rect x="${n(x)}" y="${n(y)}" width="${n(largura)}" height="${n(
               altura,
-            )}" rx="${n(raio)}" style="${estilo}" fill-opacity="${alfa}" stroke-width="3" />
+            )}" rx="${n(raio)}" style="${estilo}" fill-opacity="${preencher(alfa)}" stroke-width="${engrossar(3)}" />
             <path d="M ${n(pontaX)} ${n(y + altura - 4)} l ${n(sentido * 30)} ${n(
               30,
-            )} l ${n(sentido * -30)} ${n(-12)} z" style="${estilo}" fill-opacity="${alfa}" stroke-width="3" stroke-linejoin="round" />
+            )} l ${n(sentido * -30)} ${n(-12)} z" style="${estilo}" fill-opacity="${preencher(alfa)}" stroke-width="${engrossar(3)}" stroke-linejoin="round" />
             ${dentro}
           </g>`;
     };
@@ -1244,7 +1307,7 @@ const conexao: Motivo = {
       return `<g id="${id}" opacity="0">
             <rect x="${n(x)}" y="${n(y)}" width="${n(cx)}" height="${n(
               cy,
-            )}" rx="26" style="${estilo}" fill-opacity="${aceso ? 0.2 : 0.1}" stroke-width="3" />
+            )}" rx="26" style="${estilo}" fill-opacity="${preencher(aceso ? 0.2 : 0.1)}" stroke-width="${engrossar(3)}" />
             <circle cx="${n(x + 46)}" cy="${n(y + 48)}" r="16" style="fill:${
               aceso ? DESTAQUE : CLARO
             }" opacity="0.8" />
@@ -1267,7 +1330,7 @@ const conexao: Motivo = {
       `<path id="${id}" pathLength="100" d="M ${n(origemX)} ${n(origemY)} C ${n(
         origemX + 120,
       )} ${n(origemY)}, ${n(destinoX - 120)} ${n(paraY)}, ${n(destinoX)} ${n(paraY)}"
-            fill="none" style="stroke:${DESTAQUE}" stroke-width="5" stroke-linecap="round"
+            fill="none" style="stroke:${DESTAQUE}" stroke-width="${engrossar(5)}" stroke-linecap="round"
             stroke-dasharray="100" stroke-dashoffset="100" />`;
 
     return `${curva(`${p}c0`, altoY)}
@@ -1359,7 +1422,7 @@ const lista: Motivo = {
             <rect x="0" y="${n(y - alturaBarra / 2)}" width="${n(
               MOTIVO_LARGURA,
             )}" height="${n(alturaBarra)}" rx="${n(Math.min(alturaBarra / 3, 40))}"
-              style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.14" stroke-width="3" />
+              style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="${preencher(0.14)}" stroke-width="${engrossar(3)}" />
             <rect x="${n(lado)}" y="${n(y - lado / 2)}" width="${n(lado)}" height="${n(
               lado,
             )}" rx="${n(lado / 4)}" style="fill:${DESTAQUE}" />
@@ -1495,7 +1558,7 @@ function chaoComReflexo(id: string, refletido: string): string {
           </defs>
           <path d="M0 ${n(CHAO)} H${n(
             MOTIVO_LARGURA,
-          )}" style="stroke:${CLARO};fill:none" stroke-width="2" opacity="0.22" />
+          )}" style="stroke:${CLARO};fill:none" stroke-width="${engrossar(2)}" opacity="0.22" />
           <g id="${id}" opacity="0" mask="url(#${id}m)">
             <g transform="translate(0 ${n(CHAO * 2)}) scale(1 -1)">${refletido}</g>
           </g>`;
@@ -1517,7 +1580,7 @@ function painel(id: string, conteudo: string, deslocX = 0, largura = PAINEL_LARG
               largura,
             )}" height="${n(
               PAINEL_ALTURA,
-            )}" rx="28" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="0.06" stroke-width="3" stroke-opacity="0.45" />
+            )}" rx="28" style="fill:${DESTAQUE};stroke:${DESTAQUE}" fill-opacity="${preencher(0.06)}" stroke-width="${engrossar(3)}" stroke-opacity="0.45" />
             ${conteudo}
           </g>`;
 }
@@ -1669,7 +1732,7 @@ function halo(id: string): string {
     );
   }
 
-  return `<g id="${id}" opacity="0" style="stroke:${DESTAQUE};fill:none" stroke-width="7" stroke-linecap="round">
+  return `<g id="${id}" opacity="0" style="stroke:${DESTAQUE};fill:none" stroke-width="${engrossar(7)}" stroke-linecap="round">
             <circle cx="${n(MOTIVO_LARGURA / 2)}" cy="${n(
               FOCO_CENTRO_Y,
             )}" r="${n(RAIO_DE_FORA)}" fill="none" stroke="none" />
@@ -1712,7 +1775,7 @@ const foco: Motivo = {
     }
 
     return `${chaoComReflexo(`${p}reflexo`, espelho)}
-          <g id="${p}halo" opacity="0" style="stroke:${DESTAQUE};fill:none" stroke-width="7" stroke-linecap="round">
+          <g id="${p}halo" opacity="0" style="stroke:${DESTAQUE};fill:none" stroke-width="${engrossar(7)}" stroke-linecap="round">
             ${arcos.join("\n            ")}
           </g>
           ${pessoa}`;

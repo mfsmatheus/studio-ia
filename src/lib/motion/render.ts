@@ -468,6 +468,34 @@ async function montarERenderizar(
  * Faz o trabalho todo e deixa o vídeo pronto (ou devolvido) no banco.
  * Não lança: quem chama já respondeu ao n8n e não tem como tratar nada.
  */
+/*
+ * O titulo do video serve para DUAS coisas que nao sao a mesma, e isso
+ * vazou para a tela.
+ *
+ * No painel ele e o nome da linha, e ali um "Video sem titulo" ajuda —
+ * e melhor que uma celula em branco. Na TELA do video ele vira a
+ * etiqueta em maiusculas no alto, e ali um rotulo generico so queima
+ * espaco: o render de 23/12 saiu com "VIDEO" escrito no topo porque o
+ * usuario nao deu nome e o fallback subiu junto.
+ *
+ * Entao o fallback para aqui. Sem nome de verdade nao ha etiqueta, e o
+ * desenho fica com o alto do quadro inteiro.
+ *
+ * A lista bate com o que actions.ts e create_video_job escrevem quando
+ * nao ha topico. Se mudar la, muda aqui.
+ */
+const ROTULOS_VAZIOS = new Set(["video", "video sem titulo"]);
+
+function etiquetaDeVerdade(titulo: string | null | undefined): string | null {
+  const limpo = titulo?.trim();
+  if (!limpo) return null;
+  const chave = limpo
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return ROTULOS_VAZIOS.has(chave) ? null : limpo;
+}
+
 export async function renderizarMotion(pedido: PedidoMotion): Promise<void> {
   const supabase = createAdminClient();
   const pasta = await mkdtemp(join(tmpdir(), "motion-"));
@@ -495,7 +523,7 @@ export async function renderizarMotion(pedido: PedidoMotion): Promise<void> {
         ...pedido,
         look: linha?.look ?? null,
         cenario: linha?.cenario ?? null,
-        etiqueta: linha?.title ?? null,
+        etiqueta: etiquetaDeVerdade(linha?.title),
       },
       pasta,
     );
