@@ -21,6 +21,7 @@ import {
   MOTIVO_X,
 } from "./motivos";
 import { cenarioPorId, type CenarioId } from "./cenarios";
+import { linhasDaLousa, type LinhaDaLousa } from "./lousa";
 import { comAlfa, facesDoLook, lookPorId, type Cores, type LookId } from "./looks";
 
 /** Uma palavra e o segundo em que ela é falada. */
@@ -660,6 +661,125 @@ function trechosDoMotivo(cenas: Cena[]): {
   return { trechos, porCena };
 }
 
+/*
+ * A LOUSA
+ *
+ * Um clipe so, que entra na primeira linha e nao sai mais. As linhas
+ * dentro dele nascem uma a uma e ficam — e esse "ficam" e a coisa
+ * inteira. O motor trocava de desenho a cada cena e o espectador nunca
+ * via a conta montada; aqui ele ve.
+ *
+ * Por que isto NAO e um motivo a mais: motivo vive dentro de um clipe
+ * com data-start e data-duration da sua cena, entao sai quando a cena
+ * acaba, por construcao. A lousa precisa durar ate o fim do filme e
+ * receber conteudo de VARIAS cenas. Sao coisas diferentes.
+ */
+const LOUSA_ALTURA_LINHA = 168;
+const LOUSA_FOLGA = 24;
+
+/*
+ * A lousa e MAIS ESTREITA que a caixa do desenho, e isso foi medido,
+ * nao escolhido.
+ *
+ * Com a largura do desenho (960 a partir de x=60) o audit reprovou em
+ * tres frentes: a bolinha do numero na borda ESQUERDA do TikTok, e o
+ * texto das linhas 2 e 3 na borda DIREITA do Shorts e do TikTok. Forma
+ * o audit perdoa; TEXTO nao, e a lousa e feita de texto.
+ *
+ * 170/740 e o que passou nas tres plataformas com o corpo ainda
+ * legivel. Nao arredondei para 150 ou 200: foi o valor medido.
+ */
+const LOUSA_X = 170;
+const LOUSA_LARGURA = 700;
+
+function parteDestacada(texto: string, destaque: string | null): string {
+  if (!destaque) return escapar(texto);
+  const corte = texto.indexOf(destaque);
+  if (corte < 0) return escapar(texto);
+  return (
+    escapar(texto.slice(0, corte)) +
+    '<em class="lousa-forte">' +
+    escapar(destaque) +
+    "</em>" +
+    escapar(texto.slice(corte + destaque.length))
+  );
+}
+
+function marcacaoDaLousa(linhas: LinhaDaLousa[], total: number): string {
+  const inicio = linhas[0].inicio;
+  const corpo = linhas
+    .map(
+      (l, i) =>
+        `          <div class="lousa-linha" id="ll${l.ordem}" style="top:${
+          i * (LOUSA_ALTURA_LINHA + LOUSA_FOLGA)
+        }px">
+            <span class="lousa-ordem">${l.ordem}</span>
+            <p class="lousa-texto">${parteDestacada(l.texto, l.destaque)}</p>
+          </div>`,
+    )
+    .join("\n");
+
+  return `      <div
+        class="clip"
+        id="lousa"
+        data-start="${inicio.toFixed(3)}"
+        data-duration="${Math.max(0.1, total - inicio).toFixed(3)}"
+        data-track-kind="graphics"
+      >
+        <div id="lousa-caixa">
+${corpo}
+        </div>
+      </div>`;
+}
+
+/*
+ * A pilha se RECENTRA conforme cresce.
+ *
+ * Ancorada no topo, a lousa com uma linha so deixava dois tercos do
+ * quadro vazios — o defeito que o Matheus ja tinha reclamado antes, com
+ * outras palavras ("preenche o quadro"). Ancorada embaixo, as linhas
+ * antigas subiriam para fora.
+ *
+ * Centrada, o bloco ocupa o meio da faixa em QUALQUER contagem, e o
+ * acrescimo de cada linha empurra as outras meia altura para cima. Esse
+ * empurrao e legivel: diz que a conta esta crescendo.
+ */
+function deslocamentoDaPilha(quantas: number): number {
+  const alturaDaPilha = quantas * LOUSA_ALTURA_LINHA + (quantas - 1) * LOUSA_FOLGA;
+  return Math.max(0, (MOTIVO_CAIXA_ALTURA - alturaDaPilha) / 2);
+}
+
+function tweensDaLousa(linhas: LinhaDaLousa[]): string {
+  /*
+   * immediateRender: false em todas, como no resto do arquivo. Sem ele
+   * o GSAP aplica o estado inicial na construcao e a linha 3 apareceria
+   * no quadro 0 com opacidade 0 — que ate seria o certo aqui, mas o
+   * mesmo descuido em y ja custou depuracao neste projeto, entao a
+   * regra vale sem excecao.
+   */
+  const entradas = linhas.map(
+    (l) =>
+      `  tl.fromTo("#ll${l.ordem}", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.42, ease: "back.out(1.4)", immediateRender: false }, ${l.inicio.toFixed(
+        3,
+      )});`,
+  );
+
+  /*
+   * O primeiro deslocamento e `set`, nao `fromTo`: na hora em que a
+   * lousa abre nao ha de onde animar, e um tween ali faria a unica
+   * linha existente deslizar meio quadro sem motivo.
+   */
+  const recentra = linhas.map((l, i) =>
+    i === 0
+      ? `  tl.set("#lousa-caixa", { y: ${deslocamentoDaPilha(1).toFixed(1)} }, ${l.inicio.toFixed(3)});`
+      : `  tl.to("#lousa-caixa", { y: ${deslocamentoDaPilha(i + 1).toFixed(
+          1,
+        )}, duration: 0.42, ease: "power2.out" }, ${l.inicio.toFixed(3)});`,
+  );
+
+  return [...recentra, ...entradas].join("\n");
+}
+
 function marcacaoDoMotivo(trecho: TrechoDoMotivo, indice: number): string {
   return `      <div
         class="clip motivo-clipe"
@@ -1125,8 +1245,30 @@ export function gerarComposicao(entrada: EntradaMotion): string {
    * quadro (desenho ate y=1180, legenda a partir de 1230), mas a ordem
    * certa e de graca e um motivo que cresca nao passa a cobrir texto.
    */
-  const desenhos = trechos.map(marcacaoDoMotivo).join("\n");
-  const desenhosTweens = trechos.map(tweensDoMotivo).join("\n");
+  /*
+   * A lousa so existe com DUAS linhas ou mais. Com uma, nao ha acumulo
+   * nenhum para mostrar — e um cartao solto, e o motivo da cena faz
+   * isso melhor.
+   */
+  const linhasLousa = linhasDaLousa(cenas);
+  const temLousa = linhasLousa.length >= 2;
+  const inicioDaLousa = temLousa ? linhasLousa[0].inicio : Infinity;
+
+  /*
+   * A partir do momento em que a lousa abre, os pictogramas param.
+   *
+   * Nao e economia: e que os dois ocupam a MESMA faixa (420–1200) e um
+   * por cima do outro vira sujeira. A referencia faz igual — o primeiro
+   * quadro e o gancho ilustrado, e dali em diante a tela e a lousa.
+   */
+  const trechosVisiveis = temLousa
+    ? trechos.filter((t) => t.inicio < inicioDaLousa)
+    : trechos;
+
+  const desenhos = trechosVisiveis.map(marcacaoDoMotivo).join("\n");
+  const desenhosTweens = trechosVisiveis.map(tweensDoMotivo).join("\n");
+  const lousa = temLousa ? marcacaoDaLousa(linhasLousa, duracaoFilme) : "";
+  const lousaTweens = temLousa ? tweensDaLousa(linhasLousa) : "";
 
   const marcacao = cenas
     .map((cena, i) =>
@@ -1488,6 +1630,91 @@ ${
        * desenho sem tocar em motivo nenhum. Se os dois crescessem juntos,
        * a figura só ganharia margem.
        */
+      /*
+       * A LOUSA
+       *
+       * Ocupa a mesma caixa do desenho (420–1200), porque e o lugar que
+       * o audit de zona segura aprova nas tres plataformas e porque os
+       * dois nunca aparecem juntos.
+       *
+       * Aqui e onde --moldura-borda e --moldura-raio finalmente sao
+       * LIDAS. Elas existiam no tipo Look desde a Fase 1.1 e nenhum
+       * desenho as consumia: ficaram tres semanas como promessa. A
+       * linha da lousa e o primeiro elemento com cara de cartao no
+       * motor, e cartao e exatamente o que essas duas descrevem.
+       */
+      #lousa-caixa {
+        position: absolute;
+        left: ${LOUSA_X}px;
+        top: ${MOTIVO_TOPO}px;
+        width: ${LOUSA_LARGURA}px;
+        height: ${MOTIVO_CAIXA_ALTURA}px;
+      }
+
+      .lousa-linha {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: ${LOUSA_ALTURA_LINHA}px;
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        padding: 0 28px;
+        box-sizing: border-box;
+        background: ${comAlfa(cores.texto, 0.07)};
+        border: var(--moldura-borda) solid ${comAlfa(cores.texto, 0.22)};
+        border-radius: var(--moldura-raio);
+        box-shadow: var(--moldura-sombra);
+        /*
+         * opacity 0 no CSS, nao no tween. O tween entra com
+         * immediateRender: false, entao antes da sua hora quem manda e
+         * a folha de estilo — e sem isto as quatro linhas apareceriam
+         * todas no quadro zero.
+         */
+        opacity: 0;
+      }
+
+      .lousa-ordem {
+        flex: 0 0 auto;
+        width: 62px;
+        height: 62px;
+        border-radius: 50%;
+        background: var(--destaque);
+        color: var(--fundo);
+        font-size: 36px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        /*
+         * tabular-nums para o 1 nao ficar mais estreito que o 4 e a
+         * bolinha nao parecer torta de uma linha para a outra.
+         */
+        font-variant-numeric: tabular-nums;
+      }
+
+      .lousa-texto {
+        margin: 0;
+        font-size: 42px;
+        font-weight: 700;
+        line-height: 1.2;
+        /*
+         * Teto de largura, nao de caracteres. O audit mede a CAIXA do
+         * elemento, nao o desenho da letra: sem isto o <p> estica ate o
+         * fim da linha e reprova na borda direita do TikTok mesmo com o
+         * texto terminando antes. Com teto ele quebra em duas linhas, e
+         * duas linhas cabem nos 150px de altura.
+         */
+        max-width: 462px;
+        color: var(--texto);
+        letter-spacing: -0.01em;
+      }
+
+      .lousa-forte {
+        font-style: normal;
+        color: var(--destaque);
+      }
+
       .cena-motivo {
         position: absolute;
         left: ${MOTIVO_X}px;
@@ -1678,6 +1905,8 @@ ${
 
 ${desenhos}
 
+${lousa}
+
 ${marcacao}
 
 
@@ -1783,6 +2012,7 @@ ${marcacao}
 ${faisca.tweens}
 
 ${desenhosTweens}
+${lousaTweens}
 
 ${tweens}
 
