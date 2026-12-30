@@ -163,7 +163,29 @@ export async function generateVideoAction(input: Input): Promise<GenerateResult>
         script,
         voice_id: profile.voice_id,
         base_video_url: profile.base_video_url,
-        // Onde o n8n avisa que o vídeo ficou pronto.
+        /*
+         * Onde o n8n avisa que o vídeo ficou pronto — e, sem estar
+         * escrito em lugar nenhum até 30/12/2026, TAMBÉM é como ele
+         * descobre o endereço do nosso render.
+         *
+         * O fluxo faz, dentro dos nós:
+         *
+         *   callback_url.replace('/api/webhooks/video-ready', '/api/render/motion')
+         *   callback_url.replace('/api/webhooks/video-ready', '/api/render/merge')
+         *
+         * Isso é bom: o hostname não aparece nenhuma vez no export do
+         * n8n, então trocar o servidor não pede tocar em nó nenhum — a
+         * URL nova chega por aqui e o resto se deriva.
+         *
+         * E é perigoso: este caminho virou CONTRATO. Renomear
+         * `/api/webhooks/video-ready`, ou apontar o callback para outro
+         * lugar, faz o n8n montar uma URL de render errada. O sintoma
+         * não é erro de rota — é vídeo preso em "Renderizando..." para
+         * sempre, com o crédito já descontado.
+         *
+         * Precisou mudar esta rota? Mude o fluxo do n8n ANTES.
+         * Ver docs/mudanca-de-servidor.md.
+         */
         callback_url: `${siteUrl()}/api/webhooks/video-ready`,
       }),
       signal: AbortSignal.timeout(15_000),

@@ -86,11 +86,28 @@ Estes três apontam para o host antigo e **não mudam sozinhos**:
 | --- | --- | --- |
 | Supabase → Authentication → URL Configuration | Site URL e Redirect URLs | login e recuperação de senha quebram |
 | Asaas → Integrações → Webhooks | URL do webhook | pagamento confirmado não credita |
-| n8n | conferir se algum nó tem o host escrito à mão | callback do vídeo não volta |
 
-Sobre o n8n: o `callback_url` que o app manda é derivado de
-`NEXT_PUBLIC_SITE_URL`, então ele se corrige sozinho. O risco é só se algum nó
-tiver a URL digitada em vez de usar a que chega no payload.
+### O n8n não precisa de nada
+
+Isto foi **verificado no export do fluxo**, não suposto: o hostname atual
+aparece **zero vezes** lá dentro. O fluxo monta os endereços do nosso servidor
+a partir do que o app manda:
+
+```js
+callback_url.replace('/api/webhooks/video-ready', '/api/render/motion')
+callback_url.replace('/api/webhooks/video-ready', '/api/render/merge')
+```
+
+E o `callback_url` vem de `NEXT_PUBLIC_SITE_URL`. Então, quando o host muda, o
+n8n acompanha sozinho — sem tocar em nó nenhum.
+
+**O preço disso é um acoplamento invisível.** O caminho
+`/api/webhooks/video-ready` virou contrato: ele é a âncora da substituição.
+Renomear essa rota, ou mudar o `callback_url` para apontar para outro lugar,
+faz o n8n montar uma URL de render errada — e o sintoma não é erro de rota, é
+vídeo que fica "Renderizando..." para sempre com o crédito já gasto.
+
+Se um dia essa rota precisar mudar, mude o fluxo do n8n **antes**.
 
 ### 5. Conferir de ponta a ponta
 
