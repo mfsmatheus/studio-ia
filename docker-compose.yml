@@ -19,6 +19,30 @@ services:
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
         NEXT_PUBLIC_SITE_URL: https://${COMPOSE_PROJECT_NAME}.${TRAEFIK_HOST}
     restart: unless-stopped
+
+    # =========================================================================
+    #  Prioridade de CPU — o render cede a vez
+    # =========================================================================
+    # O VPS tem 1 núcleo e roda cinco stacks: este, o n8n, a Evolution API,
+    # o Traefik e o agente de um cliente. Sem limite nenhum (como estava até
+    # 30/12/2026) o render toma o núcleo inteiro por 9–11 minutos e todo o
+    # resto espera — inclusive o n8n, que está orquestrando ESTE MESMO vídeo.
+    # O pipeline competia consigo mesmo.
+    #
+    # `cpu_shares` é peso relativo, não teto: ele só vale quando dois
+    # contêineres querem a CPU no MESMO instante. Com a máquina ociosa — que
+    # é quase sempre — o render continua levando tudo. Quando o n8n acorda
+    # para um webhook, ele passa na frente.
+    #
+    # E isso custa quase nada ao render, porque o que o n8n faz durante uma
+    # renderização é esperar rede: ele precisa da CPU em rajadas de
+    # milissegundos. Um teto fixo (`cpus: 0.8`) seria pior — tiraria 20% do
+    # render o tempo todo, inclusive quando não há ninguém para disputar.
+    #
+    # 512 contra os 1024 que os outros têm por padrão: perde o empate, não a
+    # corrida.
+    cpu_shares: 512
+
     expose:
       - "3000"
     environment:
