@@ -1250,8 +1250,25 @@ export function gerarComposicao(entrada: EntradaMotion): string {
    * nenhum para mostrar — e um cartao solto, e o motivo da cena faz
    * isso melhor.
    */
-  const linhasLousa = linhasDaLousa(cenas);
-  const temLousa = linhasLousa.length >= 2;
+  const linhasLousa = palco ? [] : linhasDaLousa(cenas);
+  /*
+   * A lousa NAO existe no palco, e isso nao e preferencia: e geometria.
+   *
+   * Ela ocupa 420–1200, que no palco ja esta vendido — a frase mora em
+   * 650–840 e a pessoa comeca em 880. Desenhar a lousa ali a poria por
+   * cima do rosto de quem esta falando.
+   *
+   * Esse trava chegou DEPOIS do commit da lousa, que subiu sem ela: por
+   * um dia, roteiro com dois numeros no formato "voce na tela" teria
+   * saido com o cartao cobrindo a pessoa. Ninguem gerou nesse intervalo,
+   * mas foi sorte, nao cuidado — eu testei a lousa so no formato sem
+   * avatar e nao perguntei o que ela fazia no outro.
+   *
+   * Juntar os dois e desejavel e e justamente o que as referencias
+   * fazem (apresentador ao lado do quadro), mas pede remontar o palco:
+   * pessoa menor, de lado, e a lousa ocupando o resto. Nao e um if.
+   */
+  const temLousa = !palco && linhasLousa.length >= 2;
   const inicioDaLousa = temLousa ? linhasLousa[0].inicio : Infinity;
 
   /*
